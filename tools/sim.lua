@@ -5,18 +5,21 @@
 -- "tasks" = chef's tasks finished on that level, "2nd" = free rescues + ad chances + coin continues,
 -- "case" = triples to the display case, "ord%" = triples served to guests (stars),
 -- "cmb" = best combo, "cc" = combo coins, "gold" = golden tiles found, "gifts" = session gifts so far.
+-- The summary also applies the cafe album (guest hearts, dish stars) and prints its coins/bonus.
 package.path = "./?.lua;" .. package.path
 
 local session = require "main.modules.session"
 local levels = require "main.modules.levels"
 local config = require "main.modules.config"
 local missions = require "main.modules.missions"
+local album = require "main.modules.album"
 
 local LEVEL_OVERHEAD = 9 -- seconds: result popup, tasks screen, level intro
 math.randomseed(1)
 local mstate = { list = {}, done = 0, serial = 0 }
+local adata = album.ensure({ guests = {}, food = {} })
 local wallet, minutes, tasks_total, vips_total = 0, 0, 0, 0
-local combo_coins_total, gold_total = 0, 0
+local combo_coins_total, gold_total, album_coins_total = 0, 0, 0
 local progress_gifts = 0
 local function gifts_at(seconds)
 	local n = 0
@@ -37,7 +40,7 @@ local totals = { won = 0, lost = 0, chances = 0, coins = 0, stars = 0 }
 print(string.format("%-4s %-5s %-3s %-5s %-4s %-5s %-5s %-4s %-5s %-5s %-5s %-5s %-6s",
 	"lvl", "tiles", "lay", "grid", "typ", "free0", "res", "2nd", "case", "ord%", "stars", "coins", "taps") .. " vip tasks cmb cc  gold gifts min")
 for level = first, last do
-	local s = session.new(level)
+	local s = session.new(level, { mult = 1 + album.bonus(adata) })
 	local p = s.params
 	local free0 = 0
 	for _, t in ipairs(s.board.tiles) do
@@ -89,6 +92,11 @@ for level = first, last do
 			if row.done then finished = finished + 1 end
 		end
 	end
+	if outcome == "won" then
+		local arep = album.apply(adata, s.guest_done, s.food_triples)
+		wallet = wallet + arep.coins
+		album_coins_total = album_coins_total + arep.coins
+	end
 	tasks_total = tasks_total + finished
 	vips_total = vips_total + s.vips
 	minutes = minutes + (taps * tap_time + LEVEL_OVERHEAD) / 60
@@ -115,3 +123,6 @@ end
 print(string.format("won %d, lost %d, second chances %d, coins %d, avg stars %.2f, vip %d, tasks %d, %.1f min",
 	totals.won, totals.lost, totals.chances, totals.coins, totals.stars / (last - first + 1), vips_total, tasks_total, minutes))
 print(string.format("combo coins %d, golden tiles %d, session gifts %d", combo_coins_total, gold_total, gifts_at(progress_gifts)))
+local hearts, stars, max_hearts, max_stars = album.totals(adata)
+print(string.format("album: hearts %d/%d, dish stars %d/%d, album coins %d, coin bonus +%.1f%%",
+	hearts, max_hearts, stars, max_stars, album_coins_total, album.bonus(adata) * 100))

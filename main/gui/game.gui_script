@@ -115,6 +115,26 @@ function app.open_gift()
 	if app.screen == "game" then game_view.refresh_gift() end
 end
 
+-- the cafe album (guests / dishes) from the menu, the pause screen or the win popup
+function app.open_album(tab)
+	progress.clear_album_unseen()
+	poki.measure("button", "album", "interact")
+	local data = { tab = tab or "guests" }
+	if app.popup then
+		app.open_child("album", data)
+	else
+		if app.screen == "game" then poki.gameplay_stop() end
+		if app.screen == "menu" then app.rebuild() end
+		app.open_popup("album", data)
+	end
+end
+
+-- tab switches keep the popup stack (album over the win popup returns to it)
+function app.album_tab(tab)
+	local p = app.popup
+	if p and p.kind == "album" then app.open_popup("album", { tab = tab }, p.parent) end
+end
+
 function app.continue_cost()
 	return config.CONTINUE_COST_BASE + config.CONTINUE_COST_PER_LEVEL * (app.session and app.session.level or 1)
 end
@@ -194,6 +214,14 @@ function app.on_won_soon()
 		progress.add_coins(rep.coins)
 		for kind, n in pairs(rep.boosters) do
 			progress.data.boosters[kind] = (progress.data.boosters[kind] or 0) + n
+		end
+		-- the cafe album grows on every won level: guests served and dishes collected
+		local arep = progress.apply_album(r)
+		r.album = arep
+		if arep.heart_gain > 0 or arep.star_gain > 0 then
+			local hearts, stars = progress.album_totals()
+			poki.measure("album", "hearts", tostring(hearts))
+			poki.measure("album", "dishes", tostring(stars))
 		end
 		progress.save()
 		r.missions = rep
@@ -429,10 +457,10 @@ function init(self)
 		audio.load_music()
 	end)
 	-- visual QA: open a screen or popup right away
-	-- (cafe.debug_popup = menu | win | jam | pause | decor | settings | gift | levelup)
+	-- (cafe.debug_popup = menu | win | jam | pause | decor | settings | gift | levelup | album)
 	local dp = sys.get_config_string("cafe.debug_popup", "")
 	if dp ~= "" then
-		if dp == "menu" or dp == "decor" or dp == "settings" or dp == "levelup" then app.show_menu() end
+		if dp == "menu" or dp == "decor" or dp == "settings" or dp == "levelup" or dp == "album" then app.show_menu() end
 		if dp == "jam" then app.session.status = "jam" end
 		if dp == "menu" then
 			-- the menu itself
@@ -440,6 +468,8 @@ function init(self)
 			app.open_popup("chest", { coins = 120, booster = "shuffle", cafe_level = 3 })
 		elseif dp == "gift" then
 			app.open_popup("chest", { coins = 25, booster = "rush", gift = true })
+		elseif dp == "album" then
+			app.open_album("guests")
 		else
 			app.open_popup(dp, dp == "win" and { stars = 3, coins = 128, earned = 92, bonus = 36, showcase = 2, dishes = 10, served = 9, streak = 2 } or nil)
 		end
@@ -507,7 +537,7 @@ function on_input(self, action_id, action)
 		if app.popup and app.popup.kind == "pause" then
 			app.resume()
 		elseif app.popup and (app.popup.kind == "settings" or app.popup.kind == "decor"
-			or (app.popup.kind == "missions" and not app.popup.data)) then
+			or app.popup.kind == "album" or (app.popup.kind == "missions" and not app.popup.data)) then
 			app.dismiss()
 		else
 			app.pause()

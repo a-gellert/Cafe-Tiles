@@ -11,6 +11,7 @@ local config = require "main.modules.config"
 local layout = require "main.modules.layout"
 local cafe_view = require "main.gui.cafe_view"
 local meta_view = require "main.gui.meta_view"
+local album = require "main.modules.album"
 
 local M = {}
 
@@ -95,7 +96,8 @@ builders.win = function(app, data)
 	-- rows top-down (distance of each row centre from the panel top)
 	local y_coins = 320 + (has_streak and 50 or 0)
 	local y_stats = y_coins + 92
-	local y_chest = y_stats + 88
+	local y_album = y_stats + 74
+	local y_chest = reveal and (y_album + 86) or (y_stats + 88)
 	local y_cont = reveal and y_chest + 100 or y_stats + 110
 	local y_x2 = y_cont + 106
 	local w, h = 560, (offer_x2 and y_x2 or y_cont) + 72
@@ -145,7 +147,8 @@ builders.win = function(app, data)
 	end
 
 	-- the meta goal after every level: this level's coins fill the bar to the next decoration
-	local before = first and progress.data.coins - total - (r.missions and r.missions.coins or 0) or nil
+	local before = first and progress.data.coins - total - (r.missions and r.missions.coins or 0)
+		- (r.album and r.album.coins or 0) or nil
 	local goal = meta_view.goal_bar(panel, 0, top - y_stats, 460, before, function() app.open_child("decor") end)
 	if not goal then
 		local stats = { { "heart", r.served }, { "showcase", r.showcase or 0 } }
@@ -153,6 +156,34 @@ builders.win = function(app, data)
 			local x = (i - 1.5) * 170
 			ui.icon(panel, st[1], x - 30, top - y_stats, 48)
 			ui.text(panel, tostring(st[2]), x + 22, top - y_stats + 2, 34, ui.WHITE)
+		end
+	end
+
+	-- cafe album: hearts and stars grow on every level, a tap opens both collections
+	if reveal then
+		local hearts, stars, max_hearts, max_stars = progress.album_totals()
+		local gain = r.album and r.album.coins or 0
+		local pill = ui.slice(panel, "panel", 0, top - y_album, 460, 54, H("#47362c", 0.9), 24)
+		ui.box(pill, "heart", -198, 0, 30, 30)
+		local ht = ui.text(pill, hearts .. "/" .. max_hearts, -162, 1, 24, ui.WHITE)
+		ui.fit(ht, 80, 24)
+		ui.box(pill, "star", -72, 0, 30, 30)
+		local st = ui.text(pill, stars .. "/" .. max_stars, -36, 1, 24, ui.WHITE)
+		ui.fit(st, 80, 24)
+		if gain > 0 then
+			local gt = ui.text(pill, "+" .. gain, 122, 1, 26, ui.GOLD)
+			ui.fit(gt, 90, 26)
+			ui.pop(gt, 1.3, 1, 0.3, 0.5)
+			ui.pop(pill, 1.06, 1, 0.25, 0.4)
+		else
+			local at = ui.text(pill, i18n.get("ALBUM"), 142, 1, 22, ui.GOLD)
+			ui.fit(at, 110, 22)
+		end
+		ui.button(pill, 460, 54, function() app.open_album("guests") end)
+		if progress.album_unseen > 0 then
+			local badge = ui.box(pill, "btn_round", 220, 26, 30, 30, ui.CORAL)
+			ui.text(badge, "!", 0, 2, 22)
+			ui.pulse(badge, 1.15, 0.5)
 		end
 	end
 
@@ -406,8 +437,106 @@ builders.decor = function(app, data)
 	return root
 end
 
--- Chef's tasks. data = report from missions.apply (after a win, animated, Continue goes on)
--- or nil (from menu / pause: current state, close button).
+-- Cafe album: guest hearts and dish stars. Both collections fill from ordinary play,
+-- rewards are credited automatically, so the window is a calm progress overview.
+local function album_card(parent, x, y, w, h, complete)
+	ui.slice(parent, "panel", x, y - 5, w, h, H("#b08a6a", 0.32), 28)
+	return ui.slice(parent, "panel", x, y, w, h, complete and H("#fff2c9") or H("#fffaf2"), 28)
+end
+
+-- 5 hearts (or 3 stars) in a row
+local function mark_row(parent, x, y, count, max, sprite, size, gap, color, empty_color)
+	for k = 1, max do
+		ui.box(parent, sprite, x + (k - (max + 1) / 2) * gap, y, size, size,
+			k <= count and color or empty_color)
+	end
+end
+
+builders.album = function(app, data)
+	local tab = data and data.tab or "guests"
+	local guests = tab == "guests"
+	local card_w, card_h, gap = 144, guests and 186 or 128, guests and 12 or 10
+	local per_row = 4
+	local count = guests and album.GUEST_COUNT or album.DISH_COUNT
+	local rows = math.ceil(count / per_row)
+	-- title + tabs + grid + bottom collection line, so 12 or 16 dishes both fit
+	local w, h = 660, 162 + rows * card_h + (rows - 1) * gap + 152
+	local root, panel = frame(app, w, h, i18n.get("ALBUM"))
+	close_button(app, panel, w, h)
+	local top = h / 2
+
+	-- tabs
+	local active, idle = ui.ORANGE, H("#d9c8b5")
+	button(panel, -139, top - 108, 260, 66, guests and active or idle, i18n.get("ALBUM_GUESTS"), "heart", function()
+		if not guests then app.album_tab("guests") end
+	end)
+	button(panel, 139, top - 108, 260, 66, guests and idle or active, i18n.get("ALBUM_DISHES"), "food_cake", function()
+		if guests then app.album_tab("food") end
+	end)
+
+	local grid_top = top - 162
+	if guests then
+		for kind = 1, album.GUEST_COUNT do
+			local col, row = (kind - 1) % per_row, math.floor((kind - 1) / per_row)
+			local x = (col - 1.5) * (card_w + gap)
+			local y = grid_top - card_h / 2 - row * (card_h + gap)
+			local visits = album.guest_visits(progress.data.album, kind)
+			local hearts = album.hearts(visits)
+			local complete = hearts >= album.MAX_HEARTS
+			local card = album_card(panel, x, y, card_w, card_h, complete)
+			ui.box(card, "cust_" .. config.CUSTOMERS[kind], 0, 42, 84, 84)
+			local name = ui.text(card, i18n.get("GUEST_" .. config.CUSTOMERS[kind]), 0, 0, 20, ui.INK, ui.CREAM)
+			ui.fit(name, card_w - 12, 20)
+			mark_row(card, 0, -30, hearts, album.MAX_HEARTS, "heart", 22, 26, ui.CORAL, H("#8a7a6b", 0.28))
+			local next_at, reward = album.next_heart(visits)
+			if next_at then
+				ui.box(card, "coin", -28, -72, 22, 22)
+				ui.text(card, "+" .. reward, 8, -71, 18, ui.GOLD)
+				local vt = ui.text(card, visits .. "/" .. next_at, 36, -71, 17, ui.INK, ui.CREAM)
+				ui.fit(vt, 48, 17)
+			else
+				ui.icon(card, "icon_check", 0, -72, 24, ui.GREEN)
+			end
+		end
+	else
+		for food = 1, album.DISH_COUNT do
+			local col, row = (food - 1) % per_row, math.floor((food - 1) / per_row)
+			local x = (col - 1.5) * (card_w + gap)
+			local y = grid_top - card_h / 2 - row * (card_h + gap)
+			local triples = album.food_triples(progress.data.album, food)
+			local stars = album.stars(triples)
+			local complete = stars >= album.MAX_STARS
+			local card = album_card(panel, x, y, card_w, card_h, complete)
+			ui.icon(card, "food_" .. config.FOOD[food], 0, 28, 56)
+			mark_row(card, 0, -8, stars, album.MAX_STARS, "star", 22, 26, ui.GOLD, H("#8a7a6b", 0.28))
+			local next_at, reward = album.next_star(triples)
+			if next_at then
+				ui.box(card, "coin", -28, -42, 20, 20)
+				ui.text(card, "+" .. reward, 8, -41, 17, ui.GOLD)
+				local tt = ui.text(card, triples .. "/" .. next_at, 36, -41, 16, ui.INK, ui.CREAM)
+				ui.fit(tt, 46, 16)
+			else
+				ui.icon(card, "icon_check", 0, -42, 22, ui.GREEN)
+			end
+		end
+	end
+
+	-- bottom line: collection progress and the small coin bonus it gives
+	local hearts, stars, max_hearts, max_stars = album.totals(progress.data.album)
+	local by = -h / 2 + 54
+	local line = ui.slice(panel, "panel", 0, by, 570, 58, H("#47362c", 0.9), 26)
+	ui.box(line, "heart", -228, 0, 34, 34)
+	local ht = ui.text(line, hearts .. "/" .. max_hearts, -190, 1, 26, ui.WHITE)
+	ui.fit(ht, 90, 26)
+	ui.box(line, "star", -58, 0, 34, 34)
+	local st = ui.text(line, stars .. "/" .. max_stars, -20, 1, 26, ui.WHITE)
+	ui.fit(st, 90, 26)
+	local pct = math.floor(album.bonus(progress.data.album) * 100 + 0.5)
+	local bt = ui.text(line, i18n.get("ALBUM_BONUS", { p = pct }), 152, 1, 24, ui.GOLD)
+	ui.fit(bt, 200, 24)
+	return root
+end
+
 local KIND_ICON = { serve = "heart", levels = "icon_play", stars3 = "star", vip = "crown", showcase = "showcase", gold = "tile_gold" }
 
 builders.missions = function(app, data)

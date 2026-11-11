@@ -77,6 +77,8 @@ function M.new(level, opts)
 		vips = 0,          -- VIP guests spawned this level
 		vip_served = 0,
 		food_done = {},    -- served triples per food (missions)
+		food_triples = {}, -- every triple per food, served or to the display case (album)
+		guest_done = {},   -- guests served per kind (album)
 		clock = 0,         -- level time while running (combo window, tip meters)
 		combo = 0,
 		last_serve = -100,
@@ -194,6 +196,7 @@ local function leave(s, seat)
 	tip = math.max(1, round(tip * s.mult * (c.vip and config.VIP_TIP or 1)))
 	s.coins = s.coins + tip
 	s.served = s.served + 1
+	s.guest_done[c.kind] = (s.guest_done[c.kind] or 0) + 1
 	if c.vip then s.vip_served = s.vip_served + 1 end
 	s.seats[seat] = false
 	s.seat_timer[seat] = config.ARRIVE_DELAY
@@ -257,6 +260,7 @@ end
 
 local function resolve_triple(s, food, ids)
 	s.left[food] = s.left[food] - 3
+	s.food_triples[food] = (s.food_triples[food] or 0) + 1
 	local gold = pay_gold(s, ids)
 	-- any triple keeps the combo going
 	s.combo = s.clock - s.last_serve <= config.COMBO_WINDOW and s.combo + 1 or 1
@@ -490,6 +494,7 @@ function M.rush(s)
 			end
 			purge_history(s, ids)
 			s.left[it.type] = s.left[it.type] - 3
+			s.food_triples[it.type] = (s.food_triples[it.type] or 0) + 1
 			-- serve_item may free the seat after the last item
 			local still_here = s.seats[seat] == c
 			if still_here then serve_item(s, seat, k, ids, true, pay_gold(s, ids)) end
@@ -645,6 +650,8 @@ function M.result(s)
 		served = s.served,
 		vip_served = s.vip_served,
 		food_done = s.food_done,
+		food_triples = s.food_triples,
+		guest_done = s.guest_done,
 		gold_found = s.gold_found,
 		best_combo = s.best_combo,
 		hard = s.params.hard,

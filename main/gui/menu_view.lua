@@ -60,7 +60,7 @@ function M.build(app, parent)
 		local a = ui.box(cv.seats, "cust_" .. config.CUSTOMERS[kinds[i]], vw * x / k, 34, 150, 150)
 		gui.animate(a, "position.y", 44, gui.EASING_INOUTSINE, 0.9 + i * 0.2, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
 	end
-	ui.ambient(ui.pane(root, 0, 0), vw, vh, 14)
+	ui.ambient(ui.pane(root, 0, 0), vw, vh, 10)
 
 	-- title
 	local ty = vh - (portrait and 250 or 130)
@@ -96,6 +96,10 @@ function M.build(app, parent)
 		ready and i18n.get("OPEN") or string.format("%d:%02d", math.floor(left / 60), left % 60), ready, function(ic)
 			if progress.gift_ready() then app.open_gift() else ui.shake(ic, 10) end
 		end)
+	-- the cafe album: guest hearts and dish stars, a long calm goal
+	side_button(root, rx, sy - 160, ui.PEACH, "heart", i18n.get("ALBUM"), progress.album_unseen > 0, function()
+		app.open_album("guests")
+	end)
 	local cur_chest, goal_chest = progress.star_chest_progress()
 	local chest_ready = progress.can_open_star_chest()
 	side_button(root, lx, sy, H("#ffb347"), "chest", chest_ready and i18n.get("OPEN") or (cur_chest .. "/" .. goal_chest),

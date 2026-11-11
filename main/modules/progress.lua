@@ -1,6 +1,7 @@
 -- Persistent player data (sys.save; IndexedDB on HTML5).
 local config = require "main.modules.config"
 local decor = require "main.modules.decor"
+local album = require "main.modules.album"
 
 local M = {}
 
@@ -26,6 +27,7 @@ local function defaults()
 		star_chest = 0,
 		streak = 0,
 		cafe_level = 1,     -- highest cafe level whose reward was paid
+		album = { guests = {}, food = {} }, -- cafe album: visits per guest, triples per dish
 	}
 end
 
@@ -53,6 +55,7 @@ function M.load(fresh)
 	end
 	-- saves from before cafe levels: no rewards for levels reached back then
 	d.cafe_level = math.max(d.cafe_level, decor.cafe_level(d.decor))
+	d.album = album.ensure(d.album)
 	M.data = d
 end
 
@@ -61,7 +64,7 @@ function M.save()
 end
 
 function M.coin_mult()
-	return decor.coin_mult(M.data.decor)
+	return decor.coin_mult(M.data.decor) * (1 + album.bonus(M.data.album))
 end
 
 function M.add_coins(n)
@@ -91,6 +94,27 @@ end
 function M.can_decorate()
 	local p = decor.cheapest(M.data.decor)
 	return p ~= nil and M.data.coins >= p
+end
+
+-- ---------------------------------------------------------------- cafe album
+-- Heart/star rewards are credited automatically; the menu button only needs a hint
+-- that something new happened (not saved: it is just a session nudge).
+M.album_unseen = 0
+
+function M.apply_album(r)
+	local rep = album.apply(M.data.album, r.guest_done, r.food_triples)
+	if rep.coins > 0 then M.add_coins(rep.coins) end
+	if rep.changed then M.album_unseen = M.album_unseen + rep.heart_gain + rep.star_gain end
+	M.save()
+	return rep
+end
+
+function M.album_totals()
+	return album.totals(M.data.album)
+end
+
+function M.clear_album_unseen()
+	M.album_unseen = 0
 end
 
 function M.streak_mult()

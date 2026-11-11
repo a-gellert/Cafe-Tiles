@@ -84,13 +84,26 @@ function M.text(parent, str, x, y, size, color, outline)
 	return n
 end
 
--- Unscaled width of the widest line of a text node.
+-- Unscaled width of the widest line of a text node. Repeated labels (menu rows, album
+-- cards, popups) reuse the measured width: text metrics are the most expensive UI call.
+M.width_cache = {}
+M.width_n = 0
+
 function M.text_width(n)
+	local text = gui.get_text(n)
+	local cached = M.width_cache[text]
+	if cached then return cached end
 	M.font_res = M.font_res or gui.get_font_resource(M.FONT)
 	local w = 0
-	for line in string.gmatch(gui.get_text(n) .. "\n", "([^\n]*)\n") do
+	for line in string.gmatch(text .. "\n", "([^\n]*)\n") do
 		if line ~= "" then w = math.max(w, resource.get_text_metrics(M.font_res, line).width) end
 	end
+	if M.width_n >= 800 then
+		M.width_cache = {}
+		M.width_n = 0
+	end
+	M.width_cache[text] = w
+	M.width_n = M.width_n + 1
 	return w
 end
 
@@ -199,24 +212,27 @@ function M.after(delay, fn)
 end
 
 function M.pop(n, from, to, dur, delay)
-	gui.set_scale(n, V3(from, from, 1))
+	if not pcall(gui.set_scale, n, V3(from, from, 1)) then return end
 	gui.animate(n, "scale", V3(to, to, 1), gui.EASING_OUTBACK, dur or 0.3, delay or 0)
 end
 
 function M.fade(n, from, to, dur, delay, done)
-	local c = gui.get_color(n)
+	local ok, c = pcall(gui.get_color, n)
+	if not ok then return end
 	c.w = from
 	gui.set_color(n, c)
 	gui.animate(n, "color.w", to, gui.EASING_OUTQUAD, dur, delay or 0, done and function() done() end or nil)
 end
 
 function M.pulse(n, k, period)
-	local s = gui.get_scale(n).x
-	gui.animate(n, "scale", V3(s * k, s * k, 1), gui.EASING_INOUTSINE, period or 0.6, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+	local ok, s = pcall(gui.get_scale, n)
+	if not ok then return end
+	local sx = s.x
+	gui.animate(n, "scale", V3(sx * k, sx * k, 1), gui.EASING_INOUTSINE, period or 0.6, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
 end
 
 function M.shake(n, amount)
-	gui.cancel_animations(n, "euler.z")
+	if not pcall(gui.cancel_animations, n, "euler.z") then return end
 	gui.set_euler(n, V3(0, 0, amount))
 	gui.animate(n, "euler.z", 0, gui.EASING_OUTELASTIC, 0.5)
 end

@@ -9,6 +9,7 @@ local audio = require "main.modules.audio"
 local i18n = require "main.modules.i18n"
 local progress = require "main.modules.progress"
 local levels = require "main.modules.levels"
+local album = require "main.modules.album"
 
 local M = {}
 
@@ -382,6 +383,48 @@ local function tip_once(key, text, icon)
 	M.toast(text, icon, 2.6)
 end
 
+-- the album grows live: the moment a guest becomes a regular (a new heart), the cafe
+-- says so, so the collection is felt inside a level, not only in the win popup
+-- album toasts share a small cooldown: several first hearts in one level should not
+-- replace every other message on the screen
+local function album_toast(text, icon)
+	local s = V.s
+	if s.album_toast_at and s.clock - s.album_toast_at < 4 then return end
+	s.album_toast_at = s.clock
+	audio.play("star", 0.9)
+	M.toast(text, icon, 2.2)
+end
+
+local function album_guest_check(kind)
+	local s = V.s
+	s.album_seen = s.album_seen or {}
+	local visits = (progress.data.album.guests[kind] or 0) + (s.guest_done[kind] or 0)
+	local heart = album.hearts(visits)
+	if heart > 0 and heart > album.hearts(visits - 1) then
+		local seen = s.album_seen["g" .. kind .. "-" .. heart]
+		if not seen then
+			s.album_seen["g" .. kind .. "-" .. heart] = true
+			album_toast(i18n.get("REGULAR_UP"), "heart")
+			return true
+		end
+	end
+end
+
+local function album_food_check(food)
+	local s = V.s
+	s.album_seen = s.album_seen or {}
+	local triples = (progress.data.album.food[food] or 0) + (s.food_triples[food] or 0)
+	local star = album.stars(triples)
+	if star > 0 and star > album.stars(triples - 1) then
+		local seen = s.album_seen["f" .. food .. "-" .. star]
+		if not seen then
+			s.album_seen["f" .. food .. "-" .. star] = true
+			album_toast(i18n.get("DISH_STAR"), "star")
+			return true
+		end
+	end
+end
+
 -- big ribbon in the middle of the board (level start)
 local function banner(text, color)
 	local p = ui.pane(V.fx, V.R.board.x, V.R.board.y + 30)
@@ -425,7 +468,7 @@ end
 
 -- ---------------------------------------------------------------- combo meter
 
-local function update_combo()
+local function update_combo(meter)
 	local s = V.s
 	local left = session.combo_left(s)
 	local show = s.combo >= 2 and left > 0 and s.status == "play"
@@ -440,7 +483,9 @@ local function update_combo()
 			gui.set_text(V.combo_text, "x" .. s.combo)
 			ui.pop(V.combo_text, 1.5, 1, 0.25)
 		end
-		gui.set_size(V.combo_fill, V3(math.max(8, 96 * left / config.COMBO_WINDOW), 10, 0))
+		if meter then
+			gui.set_size(V.combo_fill, V3(math.max(8, 96 * left / config.COMBO_WINDOW), 10, 0))
+		end
 	end
 end
 
@@ -705,6 +750,7 @@ handlers.serve = function(e)
 		hop(sv)
 		fly_coins(p, e.coins)
 		V.app.mission_check()
+		album_food_check(e.type)
 	end, e.combo, e.gold)
 	if (e.combo or 0) >= 2 then tip_once("combo", i18n.get("TIP_COMBO"), "icon_fire") end
 	if V.s.level >= 2 then tip_once("order", i18n.get("TIP_ORDER"), "coin") end
@@ -736,6 +782,7 @@ handlers.showcase = function(e)
 		gui.set_text(V.case_count, tostring(V.s.showcase))
 		ui.pop(V.case_count, 1.6, 1, 0.3)
 		V.app.mission_check()
+		album_food_check(e.type)
 	end, e.combo, e.gold)
 	tip_once("showcase", i18n.get("TIP_SHOWCASE"), "showcase")
 end
@@ -762,6 +809,11 @@ handlers.leave = function(e)
 			if e.full then ui.burst(V.fx, p.x, p.y + 40, 6, ui.GOLD, 70, 30) end
 			fly_coins(p, e.coins)
 		end)
+	end
+	if album_guest_check(e.kind) and sv then
+		local p = fx_pos(sv.avatar)
+		ui.hearts(V.fx, p.x, p.y + 40, 5, 50)
+		ui.burst(V.fx, p.x, p.y + 40, 8, ui.CORAL, 80, 28)
 	end
 	leave_seat(e.seat)
 	V.app.mission_check()
@@ -857,7 +909,7 @@ local function build_background(vw, vh)
 	for y = cell / 2, vh + cell / 2, cell do
 		for x = cell / 2, vw + cell / 2, cell do ui.box(V.root, "pat_beans", x, y, cell, cell, pat) end
 	end
-	ui.ambient(ui.pane(V.root, 0, 0), vw, vh, 12)
+	ui.ambient(ui.pane(V.root, 0, 0), vw, vh, 8)
 end
 
 local function build_board(R)
@@ -933,6 +985,7 @@ function M.build(app, parent)
 	for i = 1, config.SEATS do
 		if s.seats[i] then build_seat(i, s.seats[i], false) end
 	end
+	V.has_tips = (s.params.patience_per_item or 0) > 0
 
 	build_board(R)
 
@@ -1065,10 +1118,16 @@ end
 
 function M.update(dt)
 	if not V.s then return end
-	update_tips()
-	update_combo()
+	-- the tip meters and the combo bar change slowly: ten updates a second look smooth
+	-- and keep the per-frame GUI traffic low (the board itself is animation-driven)
+	V.tips_t = (V.tips_t or 0) + dt
+	if V.tips_t >= 0.1 then
+		V.tips_t = 0
+		if V.has_tips then update_tips() end
+		update_combo(true)
+	end
 	V.gift_t = V.gift_t + dt
-	if V.gift_t > 0.25 then
+	if V.gift_t > 0.5 then
 		V.gift_t = 0
 		update_gift(false)
 	end

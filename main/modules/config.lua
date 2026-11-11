@@ -11,6 +11,7 @@ M.FOOD = {
 	"icecream", "hotdog", "croissant", "cookie", "juice", "cake",
 	"taco", "sushi", "egg", "cheese",
 }
+M.MAX_FOOD_TYPES = 12   -- levels use the first N foods (the atlas keeps a few extra sprites)
 
 M.CUSTOMERS = { "cat", "bear", "bunny", "panda", "fox", "frog", "pig", "penguin" }
 
@@ -51,9 +52,11 @@ M.GOLD_TILES = 3                -- per level (x2 on hard levels)
 M.GOLD_COINS = 3                -- per golden tile (x decor multiplier)
 M.CLOCHE_MIN_LEVEL = 6          -- some covered dishes hide under a cloche until they are free
 M.CLOCHE_SHARE = 0.3            -- share of the initially covered tiles
--- Session gifts: seconds of level play (this page session) for each gift, then every GIFT_REPEAT
-M.GIFT_TIMES = { 75, 200, 360, 540, 720, 900 }
-M.GIFT_REPEAT = 240
+-- Session gifts: seconds of level play (this page session) for each gift, then every GIFT_REPEAT.
+-- 12, 15, 20, 25 and 30 minutes are explicit stops: the longer a session runs, the bigger
+-- the reward (a reason to reach one more gift instead of leaving).
+M.GIFT_TIMES = { 75, 200, 360, 540, 720, 900, 1200, 1500, 1800 }
+M.GIFT_REPEAT = 300
 M.GIFTS = {
 	{ coins = 25 },
 	{ coins = 20, booster = "rush" },
@@ -61,8 +64,11 @@ M.GIFTS = {
 	{ coins = 40, booster = "shuffle" },
 	{ coins = 80 },
 	{ coins = 60, booster = "undo" },
+	{ coins = 100, booster = "rush" },
+	{ coins = 110, booster = "shuffle" },
+	{ coins = 130, booster = "undo" },
 }
-M.GIFT_LATER = { coins = 70 }
+M.GIFT_LATER = { coins = 90 }
 
 -- Phase 4: first-session playtime (Poki: easy start, no dying while learning, reveal features gradually)
 M.FREE_CHANCE_LEVEL = 1000      -- the first jam of a level is rescued for free, without a popup (every level: no stress)

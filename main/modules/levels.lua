@@ -14,7 +14,7 @@ local M = {}
 M.MAX_COLS = 8
 M.MAX_ROWS = 8
 M.MAX_TRIPLES = 72
-M.MAX_TYPES = 12
+M.MAX_TYPES = config.MAX_FOOD_TYPES
 M.TOTAL_LEVELS = level_data.COUNT
 
 local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
