@@ -4,7 +4,7 @@
 # usage (from the project root): sh tools/build_poki.sh
 set -e
 rm -rf bundle/release
-DEFOLD=${DEFOLD:-C:/Defold}
+DEFOLD=${DEFOLD:-$([ -d "D:/Programs/Defold" ] && echo "D:/Programs/Defold" || echo "C:/Defold")}
 JAVA=$(ls -d "$DEFOLD"/packages/jdk-*/bin/java.exe | tail -1)
 JAR=$(ls "$DEFOLD"/packages/defold-*.jar | head -1)
 "$JAVA" -cp "$JAR" com.dynamo.bob.Bob --root . --platform wasm-web --architectures wasm-web \

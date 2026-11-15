@@ -65,6 +65,7 @@ local function regions(vw, vh, portrait)
 		R.hud_y = vh - 46
 		R.cafe = { x = vw / 2, y = vh - 92 - cafe_h / 2, w = vw, h = cafe_h, mode = "strip", counter = -cafe_h / 2 + 54 }
 		R.seat_scale = math.min(1, (cafe_h - 50) / 196, vw / 720)
+		R.seat_step = 212
 		R.boost = { x = vw / 2, y = 88, s = math.min(1, vw / 720) }
 		R.tray = { x = vw / 2, y = 216, s = math.min(1, (vw - 16) / 700) }
 		R.shelf = { x = vw / 2, y = 322, s = math.min(1, (vw - 16) / 700) }
@@ -78,6 +79,7 @@ local function regions(vw, vh, portrait)
 		local ch = vh - 84 - 172
 		R.cafe = { x = col / 2 + 10, y = 172 + ch / 2, w = col - 20, h = ch, mode = "full", counter = -ch / 2 + 170 }
 		R.seat_scale = math.min(1, (col - 40) / 700)
+		R.seat_step = 190
 		R.boost = { x = col / 2 + 10, y = 92, s = (col - 20) / 720 }
 		local rx = col + (vw - col) / 2
 		local rw = vw - col - 30
@@ -193,7 +195,8 @@ end
 -- ---------------------------------------------------------------- customers
 
 local function seat_x(i)
-	return (i - (config.SEATS + 1) / 2) * SEAT_STEP
+	local step = (V.R and V.R.seat_step) or SEAT_STEP
+	return (i - (config.SEATS + 1) / 2) * step
 end
 
 local function build_seat(i, c, appear)
@@ -979,7 +982,7 @@ function M.build(app, parent)
 	-- cafe + customers
 	local cafe = ui.pane(V.root, R.cafe.x, R.cafe.y)
 	local cv = cafe_view.build(cafe, R.cafe.w, R.cafe.h, R.cafe.counter,
-		{ mode = R.cafe.mode, decor = progress.data.decor, counter_h = 66, seat_scale = R.seat_scale, animate = true })
+		{ mode = R.cafe.mode, decor = progress.data.decor, counter_h = 66, seat_scale = R.seat_scale, seat_step = R.seat_step, in_game = true, animate = true })
 	V.seats_pane = cv.seats
 	gui.set_scale(V.seats_pane, V3(R.seat_scale, R.seat_scale, 1))
 	for i = 1, config.SEATS do

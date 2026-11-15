@@ -644,139 +644,21 @@ icon('tasks', c => {
   c.fill(rbox(80, 164, 76, 8, 4), H('#e9d8bf'));
   c.save('window');
 }
-{ // pendant lamp
-  const c = canvas(80, 140);
-  c.fill(rbox(40, 34, 2, 34, 1), H('#3a2418'));
-  const shade = poly([[8, 104], [72, 104], [56, 66], [24, 66]], 5);
-  c.parts([[shade, vgrad(H('#4fa69c'), H('#2f7a72'), 66, 104)]], 3);
-  c.fill(rbox(40, 101, 32, 3, 1.5), H('#ffd76a'));
-  c.fill(rbox(40, 66, 10, 4, 2), H('#3a2418'));
-  c.fill(circle(40, 110, 9), H('#fff1a8'));
-  c.fill(ellipse(30, 80, 4, 10), [1, 1, 1, 0.3]);
-  c.save('lamp');
-}
-{ // garland of lights
-  const c = canvas(256, 64);
-  const wire = [];
-  for (let i = 0; i <= 32; i++) {
-    const x = i * 8, y = 10 + Math.sin(i / 32 * Math.PI) * 26;
-    wire.push([x, y]);
-  }
-  c.fill(polyline(wire, 1.6), H('#3a2418'));
-  const cols = ['#ffd23f', '#ffb347', '#fff1a8', '#ffd23f', '#ffb347', '#fff1a8', '#ffd23f'];
-  for (let i = 1; i < 8; i++) {
-    const x = i * 32, y = 10 + Math.sin(x / 256 * Math.PI) * 26;
-    c.fill(rbox(x, y + 4, 3, 3, 1), H('#3a2418'));
-    c.fill(ellipse(x, y + 13, 6, 8.5), H(cols[i - 1]));
-    c.fill(ellipse(x - 2, y + 10, 2, 3), [1, 1, 1, 0.6]);
-  }
-  c.save('garland');
-}
-{ // small potted plant
-  const c = canvas(96, 110);
-  const leaves = [ellipseR(30, 44, 10, 24, -35), ellipseR(66, 44, 10, 24, 35), ellipseR(48, 30, 10, 26, 0), ellipseR(20, 62, 8, 18, -70), ellipseR(76, 62, 8, 18, 70)];
-  const pot = poly([[24, 66], [72, 66], [64, 106], [32, 106]], 4);
-  c.parts([...leaves.map(l => [l, vgrad(H('#7ed957'), H('#3fa34d'), 10, 80)]), [pot, vgrad(H('#e9825a'), H('#c4603c'), 66, 106)]], 3.5);
-  c.fill(rbox(48, 70, 26, 5, 2), H('#d36f48'));
-  c.save('plant_small');
-}
-{ // big floor plant
-  const c = canvas(140, 220);
-  const leaves = [];
-  const spec = [[70, 40, 16, 38, 0], [40, 60, 14, 34, -40], [100, 60, 14, 34, 40], [30, 100, 13, 30, -65], [110, 100, 13, 30, 65], [56, 86, 13, 32, -15], [86, 86, 13, 32, 15], [44, 126, 11, 26, -50], [96, 126, 11, 26, 50]];
-  for (const [x, y, rx, ry, a] of spec) leaves.push(ellipseR(x, y, rx, ry, a));
-  const pot = poly([[34, 150], [106, 150], [96, 214], [44, 214]], 6);
-  c.parts([...leaves.map(l => [l, vgrad(H('#6cc644'), H('#2f8a3e'), 10, 150)]), [pot, vgrad(H('#f2f2f2'), H('#c9c9d1'), 150, 214)]], 4);
-  for (const [x, y, rx, ry, a] of spec) {
-    const r = (a - 90) * Math.PI / 180;
-    c.fill(capsule(x - Math.cos(r) * ry * 0.8, y - Math.sin(r) * ry * 0.8, x + Math.cos(r) * ry * 0.8, y + Math.sin(r) * ry * 0.8, 1.2), [1, 1, 1, 0.35]);
-  }
-  c.fill(rbox(70, 156, 36, 5, 2), H('#9a9aa6'));
-  c.save('plant_big');
-}
-{ // hanging plant
-  const c = canvas(110, 150);
-  c.fill(capsule(55, 0, 30, 60, 1.5), H('#7a5a3a'));
-  c.fill(capsule(55, 0, 80, 60, 1.5), H('#7a5a3a'));
-  const pot = inter(circle(55, 56, 28), below(56));
-  const vines = [];
-  for (const [x0, n] of [[34, 5], [55, 6], [76, 5]]) {
-    for (let i = 0; i < n; i++) vines.push(ellipseR(x0 + (i % 2 ? 6 : -6), 76 + i * 13, 8, 6, i % 2 ? 30 : -30));
-  }
-  c.parts([...vines.map(v => [v, H('#5cb85c')]), [pot, vgrad(H('#ffd166'), H('#e9a93a'), 56, 84)]], 3);
-  c.fill(union(ellipseR(40, 50, 10, 6, -30), ellipseR(70, 50, 10, 6, 30), ellipseR(55, 44, 7, 10, 0)), H('#7ed957'));
-  c.save('plant_hang');
-}
-{ // coffee machine
-  const c = canvas(130, 140);
-  const body = rbox(65, 74, 52, 60, 12);
-  const top = rbox(65, 18, 46, 8, 6);
-  c.parts([[top, H('#e0a46c')], [body, vgrad(H('#e7e9ee'), H('#b9bec8'), 14, 134)]], 4);
-  c.fill(rbox(65, 92, 40, 30, 8), H('#3a2f33'));
-  c.fill(rbox(65, 70, 14, 6, 3), H('#c9c9d1'));
-  c.fill(rbox(65, 104, 11, 12, 3), WHITE);
-  c.fill(rbox(65, 118, 34, 4, 2), H('#c9c9d1'));
-  for (const x of [40, 56, 72, 88]) c.fill(circle(x, 38, 5), x === 88 ? H('#7ed957') : H('#fff1a8'));
-  c.fill(ellipse(34, 60, 4, 16), [1, 1, 1, 0.3]);
-  c.save('coffee_machine');
-}
-{ // cake display
-  const c = canvas(160, 130);
-  const stand = union(rbox(80, 116, 50, 6, 3), rbox(80, 104, 8, 10, 2));
-  const cake = union(rbox(80, 76, 38, 20, 6));
-  c.parts([[stand, H('#c9c9d1')], [cake, H('#f7d59c')]], 4);
-  c.fill(rbox(80, 62, 38, 7, 6), H('#ff9fbd'));
-  c.fill(rbox(80, 80, 38, 3, 0), H('#ff7a8a'));
-  for (const x of [54, 72, 90, 108]) c.fill(circle(x, 52, 5), H('#ff4d5e'));
-  c.fill(sub(inter(ellipse(80, 96, 66, 92), above(96)), inter(ellipse(80, 96, 62, 88), above(96))), [1, 1, 1, 0.9]);
-  c.fill(inter(ellipse(80, 96, 62, 88), above(96)), [0.85, 0.95, 1, 0.25]);
-  c.fill(ellipseR(40, 40, 6, 22, 20), [1, 1, 1, 0.4]);
-  c.save('cake_display');
-}
-{ // chalk menu board
-  const c = canvas(150, 120);
-  c.fill(rbox(75, 60, 72, 56, 10), OUTC);
-  c.fill(rbox(75, 60, 68, 52, 8), H('#b8763f'));
-  c.fill(rbox(75, 60, 58, 42, 4), H('#2f4a3c'));
-  const chalk = [1, 1, 1, 0.85];
-  for (const [y, w] of [[34, 40], [50, 30], [66, 36], [82, 24]]) c.fill(capsule(48, y, 48 + w, y, 2.2), chalk);
-  c.fill(circle(34, 34, 4), chalk);
-  c.fill(circle(34, 50, 4), chalk);
-  c.fill(circle(34, 66, 4), chalk);
-  c.fill(circle(34, 82, 4), chalk);
-  c.fill(sub(rbox(112, 62, 10, 12, 4), rbox(112, 60, 7, 11, 3)), chalk);
-  c.fill(inter(ring(124, 62, 5, 3), rightOf(122)), chalk);
-  c.save('menu_board');
-}
-{ // table with two chairs
-  const c = canvas(180, 130);
-  const chairL = union(rbox(26, 70, 8, 34, 4), rbox(36, 92, 18, 5, 3), rbox(24, 114, 3, 16, 1), rbox(48, 114, 3, 16, 1));
-  const chairR = union(rbox(154, 70, 8, 34, 4), rbox(144, 92, 18, 5, 3), rbox(156, 114, 3, 16, 1), rbox(132, 114, 3, 16, 1));
-  const top = ellipse(90, 60, 54, 12);
-  const leg = union(rbox(90, 92, 5, 30, 2), ellipse(90, 122, 24, 6));
-  c.parts([[chairL, H('#c98a57')], [chairR, H('#c98a57')], [leg, H('#5b4636')], [top, H('#fffaf1')]], 3.5);
-  c.fill(ellipse(90, 57, 46, 7), [1, 1, 1, 0.6]);
-  c.fill(rbox(82, 46, 7, 9, 3), H('#ffffff'));
-  c.fill(ellipse(82, 38, 7, 2.5), H('#7a4422'));
-  c.save('table');
+// ======================================================================= CAFE DECOR ICONS
+const DECOR_NAMES = [
+  'coffee_machine', 'cake_display', 'menu_board',
+  'plant_small', 'plant_big', 'plant_hang',
+  'table', 'vase', 'lamp', 'garland',
+  'table_lounge', 'pastry_showcase', 'cash_register', 'wall_clock', 'rug'
+];
+
+for (const name of DECOR_NAMES) {
+  const srcPath = path.join('tools/decor_icons', name + '.png');
+  const loaded = loadPNG(srcPath);
+  fs.copyFileSync(srcPath, path.join(OUT, name + '.png'));
+  ALL.push({ name, w: loaded.w, h: loaded.h, px: loaded.px });
 }
 
-{ // flower vase (decor "flowers" tier 1)
-  const c = canvas(96, 124);
-  const vase = union(ellipse(48, 96, 22, 22), rbox(48, 72, 10, 10, 4));
-  const leaves = [ellipseR(30, 58, 6, 16, -40), ellipseR(66, 58, 6, 16, 40), ellipseR(48, 50, 5, 14, 0)];
-  const blooms = [[48, 30, '#ff7a5c'], [28, 42, '#ffd23f'], [68, 40, '#8cc4ff'], [40, 20, '#fff6e8'], [60, 22, '#ff9f43']];
-  c.parts([...leaves.map(l => [l, H('#6cc98a')]), ...blooms.map(([x, y, col]) => [circle(x, y, 11), H(col)]), [vase, vgrad(H('#a7e8d6'), H('#5fc4ab'), 66, 118)]], 3.5);
-  for (const [x, y, col] of blooms) {
-    for (let k = 0; k < 5; k++) {
-      const a = k * Math.PI * 2 / 5;
-      c.fill(circle(x + Math.cos(a) * 5, y + Math.sin(a) * 5, 4.2), lighter(H(col), 0.25));
-    }
-    c.fill(circle(x, y, 3.2), H('#ffe27a'));
-  }
-  c.fill(ellipseR(38, 92, 4, 11, 10), [1, 1, 1, 0.45]);
-  c.save('vase');
-}
 { // window flower box (tier 2)
   const c = canvas(176, 64);
   const box = rbox(88, 46, 80, 15, 6);

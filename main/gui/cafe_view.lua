@@ -62,6 +62,7 @@ function M.build(parent, w, h, counter_y, opts)
 	local full = opts.mode == "full"
 	local top, bottom = h / 2, -h / 2
 	local counter_h = opts.counter_h or 70
+	local seat_scale = opts.seat_scale or 1
 
 	local items = {}
 	for _, it in ipairs(decor.ITEMS) do items[it.id] = { paint = {}, pop = {} } end
@@ -90,37 +91,60 @@ function M.build(parent, w, h, counter_y, opts)
 	ui.box(root, "square", 0, wall_bottom + 30, w, 60, H(wall[3], 0.6))
 	ui.box(root, "square", 0, wall_bottom + 62, w, 6, H("#ffffff", 0.7))
 
+	-- customers layout coordinates to avoid overlapping
+	local in_game = opts.in_game
+	local seat_step = opts.seat_step or (full and 190 or 212)
+	-- wings: free counter space on left and right outside the customer zone
+	local c_span = (in_game or not full) and (seat_step * seat_scale + 66 * seat_scale) or (w * 0.28)
+	local wing_w = math.max(64, w / 2 - c_span)
+	local left_wing_x = -w / 2 + wing_w * 0.48
+	local right_wing_x = w / 2 - wing_w * 0.48
+	-- gaps: spaces between customers
+	local gap_l = in_game and (-seat_step * seat_scale * 0.5) or (-w * 0.18)
+	local gap_r = in_game and (seat_step * seat_scale * 0.5) or (w * 0.08)
+
 	-- windows and wall decor
-	local wy = math.min(counter_y + (full and 175 or 150), top - 120)
-	local windows = full and { { -w * 0.28, wy, 220 }, { w * 0.06, wy, 220 } }
-		or { { -w * 0.16, wy + 10, 170 }, { w * 0.16, wy + 10, 170 } }
+	local wy = math.min(counter_y + (full and 190 or 140), top - 110)
+	local windows = full and { { -w * 0.28, wy, 200 }, { w * 0.06, wy, 200 } }
+		or { { -w * 0.24, wy + 10, 160 }, { w * 0.24, wy + 10, 160 } }
 	for _, wnd in ipairs(windows) do
 		ui.icon(root, "window", wnd[1], wnd[2], wnd[3])
 		-- flower boxes under the windows
 		if t_flowers >= 2 then pop("flowers", ui.icon(root, "flower_box", wnd[1], wnd[2] - wnd[3] * 0.47, wnd[3] * 0.92)) end
 	end
+	-- wall clock (appears when wall is decorated)
+	if t_wall >= 1 then
+		if full then
+			pop("wall", ui.icon(root, "wall_clock", -w * 0.11, wy + 20, 72))
+		else
+			pop("wall", ui.icon(root, "wall_clock", 0, wy + 58, 62))
+		end
+	end
 	if t_kitchen >= 1 then
 		if full then
-			pop("kitchen", ui.icon(root, "menu_board", w * 0.32, wy + 10, 170))
+			pop("kitchen", ui.icon(root, "menu_board", w * 0.35, wy + 15, 140))
 		else
-			pop("kitchen", ui.icon(root, "menu_board", w * 0.5 - 70, wy + 20, 110))
+			pop("kitchen", ui.icon(root, "menu_board", 0, wy + 15, 96))
 		end
 	end
 	if t_plants >= 3 then
-		pop("plants", ui.icon(root, "plant_hang", -w / 2 + 70, top - 120, 130))
-		pop("plants", ui.icon(root, "plant_hang", w / 2 - 70, top - 120, 130))
+		local ph_size = full and 96 or 76
+		pop("plants", ui.icon(root, "plant_hang", -w / 2 + ph_size * 0.52, top - ph_size * 0.55, ph_size))
+		pop("plants", ui.icon(root, "plant_hang", w / 2 - ph_size * 0.52, top - ph_size * 0.55, ph_size))
 	end
 
-	-- lights
+	-- lights (hang gracefully in gaps and wings so they never overlap speech bubbles)
 	if t_lights >= 1 then
-		local xs = t_lights >= 2 and { -w * 0.3, 0, w * 0.3 } or { -w * 0.17, w * 0.17 }
+		local xs = (t_lights >= 2) and { left_wing_x, (full and 0 or (w * 0.0)), right_wing_x } or { gap_l, gap_r }
+		local lamp_size = full and 88 or 72
+		local ly = top - (full and 76 or 50)
 		for _, x in ipairs(xs) do
-			-- the glow keeps its own pulse: not in the reveal list
-			local glow = ui.box(root, "glow", x, top - (full and 190 or 150), 220, 220, H("#ffe9a8", 0.45))
-			pop("lights", ui.icon(root, "lamp", x, top - (full and 110 or 70), full and 130 or 105))
+			local glow = ui.box(root, "glow", x, ly - 16, full and 160 or 120, full and 160 or 120, H("#ffe9a8", 0.42))
+			pop("lights", ui.icon(root, "lamp", x, ly, lamp_size))
 			if opts.animate then ui.pulse(glow, 1.06, 1.4) end
 		end
 	end
+
 	-- awning
 	local seg = 96
 	local n = math.ceil(w / seg) + 1
@@ -129,12 +153,12 @@ function M.build(parent, w, h, counter_y, opts)
 	end
 	local gn = math.ceil(w / 256) + 1
 	if t_flowers >= 3 then
-		for i = 0, gn - 1 do pop("flowers", ui.box(root, "flower_garland", -gn * 128 + 128 + i * 256, top - 66, 256, 64)) end
+		for i = 0, gn - 1 do pop("flowers", ui.box(root, "flower_garland", -gn * 128 + 128 + i * 256, top - 40, 256, 54)) end
 	end
 	if t_lights >= 3 then
-		local gy = t_flowers >= 3 and top - 98 or top - 80
+		local gy = t_flowers >= 3 and (top - 58) or (top - 44)
 		for i = 0, gn - 1 do
-			local g = pop("lights", ui.box(root, "garland", -gn * 128 + 128 + i * 256, gy, 256, 64))
+			local g = pop("lights", ui.box(root, "garland", -gn * 128 + 128 + i * 256, gy, 256, 52))
 			if opts.animate then
 				gui.animate(g, "color.w", 0.75, gui.EASING_INOUTSINE, 0.8 + i * 0.13, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
 			end
@@ -153,10 +177,20 @@ function M.build(parent, w, h, counter_y, opts)
 		if fl[2] then tiled(root, fl[2], 0, bottom + fh / 2, w, fh, 64, H(fl[3], 0.55), items.floor.paint) end
 		ui.box(root, "square", 0, floor_top - 4, w, 8, H("#000000", 0.12))
 		local fy = floor_top - math.min(fh * 0.45, 150)
-		local tsize = math.min(190, fh * 1.1)
+		local tsize = math.min(180, fh * 1.05)
+		if t_floor >= 3 then
+			pop("floor", ui.icon(root, "rug", -w * 0.1, fy - 14, math.min(260, w * 0.45)))
+		end
 		pop("floor", ui.icon(root, "table", -w * 0.28, fy, tsize))
-		if t_floor >= 2 then pop("floor", ui.icon(root, "table", w * 0.08, fy - 6, tsize)) end
-		if t_plants >= 2 then pop("plants", ui.icon(root, "plant_big", w / 2 - 80, floor_top - 90, 220)) end
+		if t_floor >= 2 then
+			pop("floor", ui.icon(root, "table_lounge", w * 0.08, fy - 6, tsize))
+		end
+		if t_plants >= 2 then
+			pop("plants", ui.icon(root, "plant_big", w / 2 - 76, floor_top - 85, math.min(210, fh * 1.1)))
+		end
+		if t_kitchen >= 3 then
+			pop("kitchen", ui.icon(root, "pastry_showcase", w * 0.24, fy - 10, math.min(130, fh * 0.88)))
+		end
 	end
 
 	-- counter
@@ -173,35 +207,47 @@ function M.build(parent, w, h, counter_y, opts)
 	paint("counter", ui.box(root, "square", 0, counter_y - 3, w, 22, H(cc[2])))
 	ui.box(root, "square", 0, counter_y - 16, w, 5, H("#000000", 0.15))
 
-	-- things on the counter (in front of the customers)
-	local ty = counter_y + 6
+	-- things on the counter (placed on left/right wings and inner gaps with zero customer overlap)
+	local ty = counter_y + 4
+	local msize = math.min(94, math.max(68, wing_w * 0.92))
 	if t_counter >= 1 then
-		local mx, msize = full and -w * 0.36 or -w / 2 + 52, full and 120 or 92
-		local m = pop("counter", ui.icon(root, "coffee_machine", mx, ty + 44, msize))
+		local mx = left_wing_x
+		local m = pop("counter", ui.icon(root, "coffee_machine", mx, ty + msize * 0.42, msize))
 		gui.set_pivot(m, gui.PIVOT_CENTER)
 		-- fresh coffee: steam curls up from the machine
 		if opts.animate then
 			for k = 1, 3 do
 				local sx = mx + (k - 2) * msize * 0.12
-				local p = ui.box(root, "puff", sx, ty + 44 + msize * 0.45, 26, 26, H("#ffffff", 0))
+				local p = ui.box(root, "puff", sx, ty + msize * 0.45 + 16, 24, 24, H("#ffffff", 0))
 				local d = (k - 1) * 0.7
-				gui.animate(p, "position.y", ty + 44 + msize * 0.45 + 70, gui.EASING_OUTSINE, 2.1, d, nil, gui.PLAYBACK_LOOP_FORWARD)
-				gui.animate(p, "size", V3(56, 56, 0), gui.EASING_OUTSINE, 2.1, d, nil, gui.PLAYBACK_LOOP_FORWARD)
+				gui.animate(p, "position.y", ty + msize * 0.45 + 70, gui.EASING_OUTSINE, 2.1, d, nil, gui.PLAYBACK_LOOP_FORWARD)
+				gui.animate(p, "size", V3(50, 50, 0), gui.EASING_OUTSINE, 2.1, d, nil, gui.PLAYBACK_LOOP_FORWARD)
 				gui.animate(p, "color.w", 0.5, gui.EASING_INOUTSINE, 1.05, d, nil, gui.PLAYBACK_LOOP_PINGPONG)
-				gui.animate(p, "position.x", sx + 8, gui.EASING_INOUTSINE, 0.7, d, nil, gui.PLAYBACK_LOOP_PINGPONG)
+				gui.animate(p, "position.x", sx + 6, gui.EASING_INOUTSINE, 0.7, d, nil, gui.PLAYBACK_LOOP_PINGPONG)
 			end
 		end
 	end
-	if t_kitchen >= 2 then pop("kitchen", ui.icon(root, "cake_display", full and w * 0.36 or w / 2 - 62, ty + 40, full and 150 or 112)) end
-	if t_kitchen >= 3 and full then pop("kitchen", ui.icon(root, "cake_display", w * 0.18, ty + 40, 130)) end
-	-- strip mode: plants and flowers go into the gaps between the customers
+	if t_kitchen >= 2 then
+		local cx = right_wing_x
+		pop("kitchen", ui.icon(root, "cake_display", cx, ty + msize * 0.42, msize))
+	end
+	-- cash register order terminal (decor counter tier 2+)
+	if t_counter >= 2 then
+		if full then
+			pop("counter", ui.icon(root, "cash_register", -w * 0.14, ty + 20, 58))
+		elseif t_kitchen < 2 then
+			pop("counter", ui.icon(root, "cash_register", right_wing_x, ty + 22, 60))
+		end
+	end
+	-- plants and flowers go into the natural gaps between the customers
+	local gap_size = math.min(58, math.max(40, (seat_step * seat_scale - 136 * seat_scale) * 0.9))
 	if t_plants >= 1 then
-		pop("plants", ui.icon(root, "plant_small", full and -w * 0.2 or -105 * opts.seat_scale, ty + 30, full and 90 or 64))
+		pop("plants", ui.icon(root, "plant_small", gap_l, ty + gap_size * 0.42, gap_size))
 	end
 	if t_flowers >= 1 then
-		pop("flowers", ui.icon(root, "vase", full and w * 0.1 or 105 * opts.seat_scale, ty + (full and 40 or 32), full and 104 or 74))
+		pop("flowers", ui.icon(root, "vase", gap_r, ty + gap_size * 0.45, gap_size))
 	elseif t_plants >= 2 and not full then
-		pop("plants", ui.icon(root, "plant_small", 105 * opts.seat_scale, ty + 30, 64))
+		pop("plants", ui.icon(root, "plant_small", gap_r, ty + gap_size * 0.42, gap_size))
 	end
 
 	return { root = root, seats = seats, items = items }
@@ -246,29 +292,55 @@ end
 -- Small sample of a decor tier for shop cards and goals: a paint chip for the wallpaper,
 -- the counter and the floor, the item sprite for the rest.
 function M.swatch(parent, id, tier, x, y, size)
-	local chip
 	if id == "wall" or id == "counter" or id == "floor" then
-		chip = ui.box(parent, "square", x, y, size, size, ui.WHITE)
+		local chip = ui.box(parent, "square", x, y, size, size, ui.WHITE)
 		local s = size - 8
 		if id == "wall" then
-			local c = WALL[tier]
+			local c = WALL[tier] or WALL[0]
 			ui.box(chip, "square", 0, 0, s, s, H(c[1]))
 			tiled(chip, c[2], 0, 0, s, s, s / 2, H(c[3]))
 			ui.box(chip, "awning", 0, s / 2 - s * 0.12, s, s * 0.24, H(c[4]))
+			if tier >= 2 then ui.icon(chip, "wall_clock", 0, -s * 0.1, s * 0.44) end
 		elseif id == "counter" then
-			local c = COUNTER[tier]
+			local c = COUNTER[tier] or COUNTER[0]
 			ui.box(chip, "square", 0, 0, s, s, H(c[1]))
 			ui.box(chip, "square", -s / 4, -s * 0.08, 4, s * 0.6, H(c[3]))
 			ui.box(chip, "square", s / 4, -s * 0.08, 4, s * 0.6, H(c[3]))
 			ui.box(chip, "square", 0, s / 2 - s * 0.1, s, s * 0.2, H(c[2]))
+			if tier == 1 then
+				ui.icon(chip, "coffee_machine", 0, 2, s * 0.58)
+			elseif tier == 2 then
+				ui.icon(chip, "cash_register", 0, 2, s * 0.58)
+			elseif tier >= 3 then
+				ui.icon(chip, "coffee_machine", -s * 0.18, 0, s * 0.46)
+				ui.icon(chip, "cash_register", s * 0.22, 0, s * 0.42)
+			end
 		else
-			local c = FLOOR[tier]
+			local c = FLOOR[tier] or FLOOR[0]
 			ui.box(chip, "square", 0, 0, s, s, H(c[1]))
 			if c[2] then tiled(chip, c[2], 0, 0, s, s, s / 2, H(c[3], 0.55)) end
+			if tier == 1 then
+				ui.icon(chip, "table", 0, 0, s * 0.68)
+			elseif tier == 2 then
+				ui.icon(chip, "table_lounge", 0, 0, s * 0.68)
+			elseif tier >= 3 then
+				ui.icon(chip, "rug", 0, -s * 0.08, s * 0.76)
+				ui.icon(chip, "table_lounge", 0, s * 0.06, s * 0.52)
+			end
 		end
 		return chip
 	end
-	return ui.icon(parent, decor.item(id).icon, x, y, size)
+	local icon = decor.item(id).icon
+	if id == "kitchen" then
+		icon = (tier == 1 and "menu_board") or (tier == 2 and "cake_display") or "pastry_showcase"
+	elseif id == "plants" then
+		icon = (tier == 1 and "plant_small") or (tier == 2 and "plant_big") or "plant_hang"
+	elseif id == "flowers" then
+		icon = (tier == 1 and "vase") or (tier == 2 and "flower_box") or "flower_garland"
+	elseif id == "lights" then
+		icon = (tier <= 2 and "lamp") or "garland"
+	end
+	return ui.icon(parent, icon, x, y, size)
 end
 
 return M

@@ -242,10 +242,13 @@ images {
   image: "/main/assets/images/window.png"
 }
 images {
-  image: "/main/assets/images/lamp.png"
+  image: "/main/assets/images/coffee_machine.png"
 }
 images {
-  image: "/main/assets/images/garland.png"
+  image: "/main/assets/images/cake_display.png"
+}
+images {
+  image: "/main/assets/images/menu_board.png"
 }
 images {
   image: "/main/assets/images/plant_small.png"
@@ -257,19 +260,31 @@ images {
   image: "/main/assets/images/plant_hang.png"
 }
 images {
-  image: "/main/assets/images/coffee_machine.png"
-}
-images {
-  image: "/main/assets/images/cake_display.png"
-}
-images {
-  image: "/main/assets/images/menu_board.png"
-}
-images {
   image: "/main/assets/images/table.png"
 }
 images {
   image: "/main/assets/images/vase.png"
+}
+images {
+  image: "/main/assets/images/lamp.png"
+}
+images {
+  image: "/main/assets/images/garland.png"
+}
+images {
+  image: "/main/assets/images/table_lounge.png"
+}
+images {
+  image: "/main/assets/images/pastry_showcase.png"
+}
+images {
+  image: "/main/assets/images/cash_register.png"
+}
+images {
+  image: "/main/assets/images/wall_clock.png"
+}
+images {
+  image: "/main/assets/images/rug.png"
 }
 images {
   image: "/main/assets/images/flower_box.png"
