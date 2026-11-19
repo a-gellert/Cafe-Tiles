@@ -22,11 +22,14 @@ wasm_streaming = 1
 show_fullscreen_button = 0
 show_made_with_defold = 0
 cssfile = /main/html5/pastel.css
+htmlfile = /main/html5/engine_template.html
 
 [project]
 title = Cafe Tiles
-version = 1.0.0
+version = 0.0.2
 dependencies#0 = https://github.com/defold/extension-poki-sdk/archive/refs/tags/4.1.0.zip
+dependencies#1 = https://github.com/GameAnalytics/GA-SDK-DEFOLD/archive/refs/tags/4.2.6.zip
+dependencies#2 = https://github.com/AGulev/defold-extension-unity-ads/archive/refs/tags/4.21.0.zip
 
 [native_extension]
 app_manifest = /main/game.appmanifest
@@ -44,3 +47,44 @@ start_level = 0
 more_games_url = https://poki.com/
 debug_coins = 0
 debug_popup = 
+
+[android]
+version_code = 33
+minimum_sdk_version = 26
+app_icon_192x192 = /main/assets/logo.png
+app_icon_144x144 = /main/assets/logo.png
+app_icon_72x72 = /main/assets/logo.png
+app_icon_48x48 = /main/assets/logo.png
+app_icon_36x36 = /main/assets/logo.png
+app_icon_96x96 = /main/assets/logo.png
+package = com.tinyheartstudios.brainstorm
+
+[gameanalytics]
+game_key_android = dc8a4711c9823759e3c7094539a4fcf8
+secret_key_android = 6ffad8fdb9dd4323e4d9121aaa3a9d8420198613
+game_key_ios = dc8a4711c9823759e3c7094539a4fcf8
+secret_key_ios = 6ffad8fdb9dd4323e4d9121aaa3a9d8420198613
+game_key_html5 = dc8a4711c9823759e3c7094539a4fcf8
+secret_key_html5 = 6ffad8fdb9dd4323e4d9121aaa3a9d8420198613
+game_key_windows = dc8a4711c9823759e3c7094539a4fcf8
+secret_key_windows = 6ffad8fdb9dd4323e4d9121aaa3a9d8420198613
+game_key_osx = dc8a4711c9823759e3c7094539a4fcf8
+secret_key_osx = 6ffad8fdb9dd4323e4d9121aaa3a9d8420198613
+build_android = 0.0.2
+build_ios = 0.0.2
+build_html5 = 0.0.2
+build_windows = 0.0.2
+build_osx = 0.0.2
+enable_info_log = 0
+
+[unityads]
+project_id = 9e7e5a9e-09ca-439a-8c7b-6966b6ad7c5b
+game_id_android = 5429369
+game_id_ios = 5429368
+ad_unit_interstitial_android = Interstitial_Android
+ad_unit_rewarded_android = Rewarded_Android
+ad_unit_interstitial_ios = Interstitial_iOS
+ad_unit_rewarded_ios = Rewarded_iOS
+test_mode = 0
+
+

@@ -1,16 +1,22 @@
--- Poki SDK wrapper: gameplay events, commercial breaks, rewarded breaks and
--- analytics. Works as a no-op outside the HTML5 build (poki_sdk is not registered).
+-- Poki SDK wrapper & ad/analytics bridge.
+-- Routes ads through main.modules.ads (supporting Poki SDK on Web and Unity Ads on Mobile)
+-- and analytics through main.modules.analytics (supporting Poki SDK and GameAnalytics).
+local ads = require "main.modules.ads"
+local analytics = require "main.modules.analytics"
+
 local M = {}
 
 local gameplay = false
-local ad_active = false
 
--- No commercial break before this level: the first minutes teach the game ad-free.
--- Frequency after that is Poki's call (requirements: no internal ad timers).
-M.FIRST_BREAK_LEVEL = 5
+M.FIRST_BREAK_LEVEL = ads.FIRST_BREAK_LEVEL
 
 local function sdk()
 	return rawget(_G, "poki_sdk")
+end
+
+function M.init()
+	analytics.init()
+	ads.init()
 end
 
 function M.available()
@@ -18,11 +24,11 @@ function M.available()
 end
 
 function M.is_ad_active()
-	return ad_active
+	return ads.is_ad_active()
 end
 
 function M.gameplay_start()
-	if gameplay or ad_active then return end
+	if gameplay or M.is_ad_active() then return end
 	gameplay = true
 	local s = sdk()
 	if s and s.gameplay_start then s.gameplay_start() end
@@ -36,59 +42,32 @@ function M.gameplay_stop()
 end
 
 function M.measure(category, what, action)
-	local s = sdk()
-	if s and s.measure then pcall(s.measure, category, tostring(what), action) end
+	analytics.measure(category, what, action)
 end
 
--- Natural break before the next gameplay (level start / retry). Skipped on the
--- first levels; Poki throttles the rest itself.
+-- Natural break before the next gameplay (level start / retry).
+-- Handled by Poki SDK on Web, Unity Ads on Mobile, and skipped on early levels / desktop testing.
 function M.commercial_break(level, on_done)
-	local s = sdk()
-	if not (s and s.commercial_break) or level < M.FIRST_BREAK_LEVEL then
-		if on_done then on_done() end
-		return
-	end
 	M.gameplay_stop()
-	ad_active = true
-	local done = false
-	s.commercial_break(function(_, status)
-		if status == s.COMMERCIAL_BREAK_START then
-			ad_active = true
-		elseif not done then
-			done = true
-			ad_active = false
-			if on_done then on_done() end
-		end
-	end)
+	ads.commercial_break(level, on_done)
 end
 
--- Rewarded video. on_done(success). Outside Poki the reward is granted at once
--- (desktop builds and local testing).
-function M.rewarded(size, on_done)
-	local s = sdk()
-	if not (s and s.rewarded_break) then
-		if on_done then on_done(true) end
-		return
+-- Rewarded video ad. on_done(success).
+-- Handled by Poki SDK on Web, Unity Ads on Mobile, and granted immediately on desktop.
+function M.rewarded(size, placement, on_done)
+	if type(placement) == "function" then
+		on_done = placement
+		placement = "rewarded"
 	end
 	M.gameplay_stop()
-	ad_active = true
-	local done = false
-	s.rewarded_break(size or "small", function(_, status)
-		if status == s.REWARDED_BREAK_START then
-			ad_active = true
-		elseif not done then
-			done = true
-			ad_active = false
-			if on_done then on_done(status == s.REWARDED_BREAK_SUCCESS) end
-		end
-	end)
+	ads.rewarded(size, placement, on_done)
 end
 
 function M.open_link(url)
 	local s = sdk()
 	if s and s.open_external_link then
 		s.open_external_link(url)
-	elseif sys.open_url then
+	elseif sys and sys.open_url then
 		sys.open_url(url)
 	end
 end

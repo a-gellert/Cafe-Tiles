@@ -10,6 +10,7 @@ JAR=$(ls "$DEFOLD"/packages/defold-*.jar | head -1)
 "$JAVA" -cp "$JAR" com.dynamo.bob.Bob --root . --platform wasm-web --architectures wasm-web \
   --variant release --archive --experimental-path-minification --bundle-output bundle/release resolve build bundle
 DIR=$(ls -d bundle/release/*/ | head -1)
+cp -f main/html5/GameAnalytics.js "${DIR}GameAnalytics.js" 2>/dev/null || true
 rm -f poki.zip
 powershell.exe -NoProfile -Command "Compress-Archive -Path '${DIR}*' -DestinationPath 'poki.zip' -Force"
 ls -la poki.zip

@@ -1,0 +1,26 @@
+{
+  "project_git" : {
+    "sha1" : "0c06696f68b1f1b79c59b274ea4d431235c4a778",
+    "origin" : "https://github.com/a-gellert/Cafe-Tiles.git",
+    "branch" : "main"
+  },
+  "bob_arguments" : {
+    "sha1" : "ee283d4dad9fa451dd6399d83602e1dc25133681",
+    "version" : "1.14.1",
+    "timestamp" : "2026-11-10 10:43:16"
+  },
+  "defold_sdk" : "ee283d4dad9fa451dd6399d83602e1dc25133681",
+  "dependencies" : [ {
+    "url" : "https://github.com/defold/extension-poki-sdk/archive/refs/tags/4.1.0.zip",
+    "commit-sha1" : "f6da316a7623e92aeeddacd8b80c1147997fa4bd",
+    "payload-sha1" : "40dfee813a2642b0acafabaea5cedd968651fd19"
+  }, {
+    "url" : "https://github.com/GameAnalytics/GA-SDK-DEFOLD/archive/refs/tags/4.2.6.zip",
+    "commit-sha1" : "200aba6535bc52376645ee18b2d856c4cbe9a0df",
+    "payload-sha1" : "fa580dd2c8dd518266e26fc8e09f0801d4e58a19"
+  }, {
+    "url" : "https://github.com/AGulev/defold-extension-unity-ads/archive/refs/tags/4.21.0.zip",
+    "commit-sha1" : "36eb2e9a393ab171e46628e46f391a5267b93ec4",
+    "payload-sha1" : "e6a82b54b169a0e44c78615ff66e4801b3628f86"
+  } ]
+}

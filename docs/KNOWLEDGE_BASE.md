@@ -87,18 +87,32 @@
 
 Стартовые бустеры: отмена 3, перемешать 2, срочный заказ 1. Пустой бустер = видео (+1 использование, применяется сразу).
 
-## 5. Poki SDK (`poki.lua`, `game.gui_script`)
+## 5. Монетизация и аналитика: Poki SDK, Unity Ads, GameAnalytics
 
-| Момент | Вызов |
-|---|---|
-| Первый успешный тап на уровне, тап после паузы/рекламы | `gameplay_start` (идемпотентно) |
-| Пауза, попап победы/завала, выход в меню | `gameplay_stop` |
-| Старт уровня из меню, «Дальше», «Ещё раз», «Заново» | `commercial_break` (с 5-го уровня; своих таймеров рекламы нет, частоту решает Poki) |
-| Срочный заказ / отмена / перемешать при 0, второй шанс, x2 | `rewarded_break` (small / medium) |
-| Аналитика | `measure`: level start/complete/fail/rescue, rewarded visible/interact, cosmetic unlock-N и cafe-level unlock-N, кнопка и альбом (hearts/dishes), button more-games, playtime N minutes (1, 2, 3, 4, 5, 7, 10, 15, 20, 30 минут на странице: где обрываются первые сессии) |
-| «Другие игры» | `open_external_link(more_games_url)` |
+Архитектура кросс-платформенной монетизации и аналитики выстроена по принципу абстракции и безопасного разделения (`main/modules/`):
+- `ads.lua`: мультипровайдер рекламы, определяющий доступную сеть в зависимости от платформы и среды запуска:
+  - **Poki SDK** (`poki_sdk`): работает в HTML5 сборке Poki.
+  - **Unity Ads** (`unity_ads.lua`, нативное расширение `AGulev/defold-extension-unity-ads` v4.21.0): работает на мобильных платформах (Android, iOS).
+  - **Desktop / Sim**: безопасная заглушка без крашей, с моментальной выдачей наград для тестирования и CI.
+- `unity_ads.lua`: обёртка над `unityads`. Выполняет инициализацию, предзагрузку `Interstitial` и `Rewarded`, обработку событий жизненного цикла (загрузка, показ, завершение, пропуск, ошибки) и перезагрузку следующего слота.
+- `analytics.lua`: единый мост аналитики:
+  - **GameAnalytics** (`GameAnalytics/GA-SDK-DEFOLD` v4.2.6):
+    - Прогрессия уровней: `level_start`, `level_complete` (со счётом/монетами), `level_fail`.
+    - Дизайн-события: `gift:claim`, `album:hearts`, `album:dishes`, `button:*:interact`, `rewarded:*:visible/interact`, `cosmetic:*:unlock`, `playtime:*`.
+    - Ad-события: отслеживание показов, кликов, ошибок и начислений (`Show`, `RewardReceived`, `FailedShow`, `Clicked`).
+  - **Poki SDK measure**: транслирует события в `poki_sdk.measure` при запуске на Poki.
+- `poki.lua`: сохранён как высокоуровневый фасад для контроллеров и представлений (`game.gui_script`, `popups.lua`), перенаправляя вызовы рекламы в `ads.lua` и метрик в `analytics.lua`.
 
-На время рекламы ввод и обновление уровня стоят. Звук глушит само расширение (Poki SDK ≥ 3.3). Любая сессия сразу запускает текущий уровень без меню (Poki: «ideally placing players directly into gameplay»), меню-кафе открывается кнопкой «домой».
+| Момент | Вызов | Действие |
+|---|---|---|
+| Первый успешный тап на уровне, тап после паузы/рекламы | `poki.gameplay_start` | Старт сессии Poki (идемпотентно) |
+| Пауза, попап победы/завала, выход в меню | `poki.gameplay_stop` | Остановка таймеров Poki |
+| Старт уровня из меню, «Дальше», «Ещё раз», «Заново» | `poki.commercial_break(level, cb)` | Interstitial (Poki на Web, Unity Ads `Interstitial_Android` на Mobile с 5-го уровня) |
+| Срочный заказ / отмена / перемешать при 0, второй шанс, x2 | `poki.rewarded(size, placement, cb)` | Rewarded video (Poki на Web, Unity Ads `Rewarded_Android` на Mobile) |
+| Аналитика и прогрессия | `analytics.*`, `poki.measure` | GameAnalytics Progression + Design Events, Poki measure |
+| «Другие игры» | `poki.open_link(more_games_url)` | `open_external_link` Poki или `sys.open_url` |
+
+На время рекламы ввод и обновление уровня стоят (`ads.is_ad_active()`). Звук глушится автоматически. Любая сессия сразу запускает текущий уровень без меню (Poki: «ideally placing players directly into gameplay»), меню-кафе открывается кнопкой «домой».
 
 Требования Poki к кнопкам (developers.poki.com/guide/requirements-quality), соблюдены в окнах победы и завала: у rewarded-кнопки всегда есть обычная альтернатива, обычная кнопка не меньше и стоит выше или рядом, rewarded-кнопки не зелёные (фиолетовые) и с иконкой видео. Значок видео на бустерах золотой.
 
@@ -246,6 +260,35 @@
 
 ## 10. Журнал изменений
 
+- 2026-11-19: Интеграция GameAnalytics и Unity Ads.
+  - GameAnalytics:
+    - Подключен официальный SDK `GameAnalytics/GA-SDK-DEFOLD` (версия 4.2.6).
+    - В `game.project` сконфигурированы секции `[gameanalytics]` с ключами игры (`gamekey dc8a4711c9823759e3c7094539a4fcf8`, `secret 6ffad8fdb9dd4323e4d9121aaa3a9d8420198613`) для Android, iOS, HTML5, Windows, OSX.
+    - Разработан модуль `main/modules/analytics.lua` с безопасным дуальным роутингом:
+      - Прогрессия: `level_start`, `level_complete` (со счётом/монетами), `level_fail`.
+      - Дизайн-события: `gift:claim`, `album:hearts/dishes`, нажатия кнопок, просмотры и взаимодействия с рекламой, разблокировка декораций и уровней кафе, бесплатные спасения шефа, время игры `playtime`.
+      - Ad-события: `Show`, `RewardReceived`, `FailedShow`, `Clicked` с типом (`Interstitial`, `RewardedVideo`) и сетью (`unityads`, `poki`).
+      - Унифицированный `measure` транслирует вызовы как в Poki SDK (на вебе), так и в GameAnalytics.
+    - Защита HTML5 от сбоев и AdBlocker (`ReferenceError: gameanalytics is not defined`):
+      - В WebAssembly `_js_setEventSubmission` вызывается на старте `_main`. Если `GameAnalytics.js` заблокирован блокировщиком рекламы (`ERR_BLOCKED_BY_CLIENT`) или отсутствует на локальном веб-сервере, движок падает.
+      - Создан шаблон [engine_template.html](file:///d:/DProjects/Cafe-Tiles/main/html5/engine_template.html) (указан в `[html5] htmlfile`) со встроенной заглушкой и SDK `main/html5/GameAnalytics.js`: игра гарантированно запускается даже при активном AdBlocker или отсутствии сети.
+  - Unity Ads:
+    - Подключено нативное расширение `AGulev/defold-extension-unity-ads` (версия 4.21.0).
+    - В `game.project` сконфигурирована секция `[unityads]`:
+      - Project ID: `9e7e5a9e-09ca-439a-8c7b-6966b6ad7c5b` ("Master Of 3 Tiles").
+      - Game ID Android: `5429369`, Game ID iOS: `5429368`.
+      - Ad Units: `Interstitial_Android`, `Rewarded_Android` (Android), `Interstitial_iOS`, `Rewarded_iOS` (iOS).
+    - Разработан модуль `main/modules/unity_ads.lua`:
+      - Автоматическое определение платформы (Android vs iOS) и загрузка соответствующих параметров.
+      - Предзагрузка межстраничной и rewarded-рекламы сразу после инициализации SDK.
+      - Полная обработка колбэков жизненного цикла (`EVENT_COMPLETED`, `EVENT_SKIPPED`, `EVENT_SDK_ERROR`, `EVENT_LOADED`) с авто-перезагрузкой слота после показа.
+  - Мультипровайдер рекламы `main/modules/ads.lua`:
+    - Прозрачная маршрутизация между Poki SDK (HTML5 Web) и Unity Ads (Mobile Android/iOS), с мгновенным моком для локального тестирования/десктопа.
+    - Обновлён фасад `main/modules/poki.lua`: все вызовы рекламы (`commercial_break`, `rewarded`, `is_ad_active`) и аналитики в контроллерах автоматически работают с новыми сетями.
+  - Верификация:
+    - Успешная компиляция нативных расширений под Android (`arm64-android`, `armv7-android`) и Web (`wasm-web`, `wasm_pthread-web`) через Defold Extender.
+    - Прохождение симуляции `tools/sim.lua` 5/5 уровней без ошибок.
+
 - 2026-11-12: Обновление графики декора и переработка позиционирования объектов интерьера:
   - Графика: сгенерированы детализированные казуальные иллюстрации предметов интерьера и декора кафе через Image Generator (кофемашина, витрина с десертом, меловое меню, маленькое растение, большое напольное растение, подвесное растение в макраме, столик со стульями, ваза с цветами, подвесная лампа, гирлянда ламп). Обработаны с чистой прозрачностью, мягким сглаживанием контура, обнулением RGB при alpha=0 и сохранены в `tools/decor_icons/`. Сборщик `tools/gen_sprites.js` автоматически интегрирует их в текстурный атлас `game.atlas` и генерирует актуальные размеры в `main/gui/sprite_sizes.lua`.
   - Устранение перекрытия гостей в игре: полностью переработана геометрия расстановки всех объектов интерьера в `main/gui/cafe_view.lua` и `main/gui/game_view.lua`. Кофемашина и витрина десертов вынесены на боковые крылья стойки строго вне зоны гостей (`left_wing_x`, `right_wing_x`), маленькие растения и вазы спозиционированы строго в свободных межклиентских промежутках (`gap_l`, `gap_r`), подвесные лампы и гирлянды подняты к маркизе и разнесены в интервалы между речевыми облачками, подвесные растения закреплены в верхних углах. В ландшафтном режиме полностью устранена коллизия с местами клиентов, а витрина 3-го уровня кухни перенесена в зону пола кафе.
@@ -279,6 +322,16 @@
   - База уровней сохранена в `main/modules/level_data.lua` (151 уровень, 10830 позиций).
   - В `main/modules/levels.lua` сохранена поддержка шкалы чаевых (`config.TIP_METER_LEVEL`), мягкого онбординга (уровни 1–5 с `patience = 0`), динамического числа типов и циклического бесконечного режима после 151 уровня.
   - Проверено в `sim.lua` (1–151), `sim_casual.lua` (1–30) и headless web smoke-тесте Defold WASM (`web_smoke.js`).
+
+- 2026-11-19: ASO скриншоты и международная база метаданных на Топ-30 языков (`tools/gen_aso_top30.py`, `docs/aso_top30.json`, `docs/ASO_TOP30.md`).
+  - Разработана полная мультиязычная ASO-стратегия на Топ-30 языков/регионов (US, GB, RU, ES LatAm, ES Spain, PT Brazil, PT Portugal, DE, FR, IT, TR, JA, KO, ZH-CN, ZH-TW, ID, VI, TH, PL, NL, AR, HI, MS, FIL, UK, CS, RO, HU, SV, EL).
+  - Сфокусирована на среднечастотных поисковых ключах с высокой конверсией (triple tile match, mahjong connect, cafe decor, relax offline).
+  - Строгая валидация лимитов сторов: Заголовок ≤ 30 симв., iOS Подзаголовок ≤ 30 симв., Краткое описание Google Play ≤ 80 симв., iOS Keywords ≤ 100 симв. (без пробелов после запятых для максимальной ёмкости).
+  - Включает адаптированные подписи ко всем 6 ASO-скриншотам и структурированные продающие описания.
+  - Исходная база сохранена в `docs/aso_top30.json` и `docs/ASO_TOP30.md`.
+  - Захват реальных игровых экранов в высоком разрешении 1080x1920 (уровни 5 и 8, подача заказов гостям, комбо x2/x4/x6/x8, взрыв вкуса, магазин декора, экран победы с 3 звёздами и конфетти, альбом гостей). Исходные кадры сохранены в `aso_raw/` (RU) и `aso_raw_en/` (EN).
+  - Поддержка параметров языка в `tools/web_smoke.js` (`--lang=en` переопределяет язык браузера и `navigator.language` для переключения Defold i18n).
+  - Генератор промо-скриншотов для сторов (`tools/make_aso.py`): 6 тематических слайдов стандартного формата (1080x1920) с фирменной палитрой кофейни, мокапом устройства и 3D-стикерами (на русском в `aso_final/`, на английском в `aso_final_en/`).
 
 - 2026-11-13: Фаза 6: Высококачественный казуальный интерьер и разнообразие декораций (15 предметов).
   - Новые элементы интерьера, сгенерированные в тёплом казуальном стиле кафе (крем, карамель, бирюза, терракота, тёплое дерево):

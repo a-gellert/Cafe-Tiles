@@ -17,7 +17,7 @@ const http = require('http');
 const { spawn, spawnSync } = require('child_process');
 
 const [, , BUNDLE, OUT, ...rest] = process.argv;
-const opt = { size: '360x720', secs: '20', shots: '3,8,15', autoplay: '1', level: '0', fresh: '1', clicks: '', dpr: '1', coins: '0', popup: '' };
+const opt = { size: '360x720', secs: '20', shots: '3,8,15', autoplay: '1', level: '0', fresh: '1', clicks: '', dpr: '1', coins: '0', popup: '', lang: '' };
 for (const a of rest) {
   const m = a.match(/^--(\w+)=(.*)$/);
   if (m) opt[m[1]] = m[2];
@@ -26,12 +26,13 @@ const [VW, VH] = opt.size.split('x').map(Number);
 const CLICKS = opt.clicks.split(',').filter(Boolean).map(c => c.split(':').map(Number));
 const PORT = 8700 + Math.floor(Math.random() * 200);
 const DEBUG_PORT = 9300 + Math.floor(Math.random() * 200);
+const edgeCoreDirs = fs.existsSync('C:/Program Files (x86)/Microsoft/EdgeCore')
+  ? fs.readdirSync('C:/Program Files (x86)/Microsoft/EdgeCore').sort().reverse().map(d => path.join('C:/Program Files (x86)/Microsoft/EdgeCore', d, 'msedge.exe'))
+  : [];
 const BROWSER = [
-  'C:/Program Files (x86)/Microsoft/EdgeCore/157.0.4341.46/msedge.exe',
-  'C:/Program Files (x86)/Microsoft/EdgeCore/156.0.4314.58/msedge.exe',
+  ...edgeCoreDirs,
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  'C:/Program Files (x86)/Microsoft/EdgeCore/156.0.4314.50/msedge.exe',
-  'C:/Program Files (x86)/Microsoft/EdgeCore/155.0.4283.45/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
 ].find(p => fs.existsSync(p));
 
@@ -55,7 +56,13 @@ window.addEventListener('load', () => setTimeout(() => { if (window.poki_sdk_loa
 
 function patchedIndex() {
   let html = fs.readFileSync(path.join(BUNDLE, 'index.html'), 'utf8');
-  html = html.replace(/<script[^>]*poki-sdk[^>]*><\/script>/, POKI_MOCK);
+  const langScript = opt.lang ? `<script>
+    try {
+      Object.defineProperty(navigator, 'language', { get: () => '${opt.lang === "en" ? "en-US" : opt.lang}' });
+      Object.defineProperty(navigator, 'languages', { get: () => ['${opt.lang === "en" ? "en-US" : opt.lang}'] });
+    } catch(e) {}
+  </script>` : '';
+  html = html.replace(/<script[^>]*poki-sdk[^>]*><\/script>/, POKI_MOCK + langScript);
   const args = [];
   if (opt.fresh === '1') args.push('--config=cafe.fresh=1');
   if (opt.autoplay === '1') args.push('--config=cafe.autoplay=1');
@@ -87,11 +94,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function main() {
   await new Promise(r => server.listen(PORT, r));
   const profile = path.join(require('os').tmpdir(), 'cafe_smoke_profile_' + Date.now());
-  const browser = spawn(BROWSER, [
+  const browserArgs = [
     '--headless=new', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`,
     `--window-size=${VW + 40},${VH + 80}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
-    '--autoplay-policy=no-user-gesture-required', '--no-first-run', 'about:blank',
-  ], { stdio: 'ignore' });
+    '--autoplay-policy=no-user-gesture-required', '--no-first-run',
+  ];
+  if (opt.lang) browserArgs.push(`--lang=${opt.lang === 'en' ? 'en-US' : opt.lang}`);
+  browserArgs.push('about:blank');
+  const browser = spawn(BROWSER, browserArgs, { stdio: 'ignore' });
 
   let targets;
   for (let i = 0; i < 150; i++) {

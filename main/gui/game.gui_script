@@ -305,7 +305,7 @@ end
 
 local function rewarded(size, placement, on_ok)
 	poki.measure("rewarded", placement, "interact")
-	poki.rewarded(size, function(ok)
+	poki.rewarded(size, placement, function(ok)
 		if ok then
 			on_ok()
 		elseif app.screen == "game" and not app.popup then
@@ -437,6 +437,7 @@ end
 function init(self)
 	msg.post(".", "acquire_input_focus")
 	math.randomseed(os.time())
+	poki.init()
 	progress.load(sys.get_config_int("cafe.fresh", 0) == 1)
 	local start = sys.get_config_int("cafe.start_level", 0)
 	if start > 0 then progress.data.level = start end
