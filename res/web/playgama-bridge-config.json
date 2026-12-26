@@ -1,0 +1,33 @@
+{
+    "$schema": "https://bridge.playgama.com/v2/stable/schema.json",
+    "device": {
+        "useBuiltInOrientationPopup": true,
+        "supportedOrientations": ["portrait", "landscape"]
+    },
+    "platforms": {
+        "yandex": {
+            "useSignedData": false,
+            "sendAnalyticsEvents": false
+        }
+    },
+    "advertisement": {
+        "interstitial": {
+            "preloadOnStart": true
+        },
+        "rewarded": {
+            "preloadOnStart": true
+        },
+        "useBuiltInErrorPopup": false
+    },
+    "crossPromo": {
+        "title": "More games",
+        "source": "platform"
+    },
+    "leaderboards": [
+        {
+            "id": "cafe",
+            "isMain": true
+        }
+    ],
+    "sendAnalyticsEvents": true
+}

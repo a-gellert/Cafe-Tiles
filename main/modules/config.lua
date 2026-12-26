@@ -70,7 +70,7 @@ M.GIFTS = {
 }
 M.GIFT_LATER = { coins = 90 }
 
--- Phase 4: first-session playtime (Poki: easy start, no dying while learning, reveal features gradually)
+-- Phase 4: first-session playtime (easy start, no dying while learning, reveal features gradually)
 M.FREE_CHANCE_LEVEL = 1000      -- the first jam of a level is rescued for free, without a popup (every level: no stress)
 M.ASSIST_TRAY = 4               -- hint hand on the best tile when the tray holds this many tiles
 M.ASSIST_DELAY = 0.8            -- seconds without a tap before that hint shows...

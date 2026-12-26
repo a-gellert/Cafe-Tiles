@@ -4,6 +4,7 @@ local M = {}
 local URL = "main:/sounds#"
 local sound_on = true
 local music_on = true
+local platform_audio = true
 local music_playing = false
 local music_loaded = false
 local last_played = {}
@@ -14,7 +15,7 @@ function M.update(dt)
 end
 
 function M.play(name, gain, speed)
-	if not sound_on then return end
+	if not sound_on or not platform_audio then return end
 	-- the same sound twice in one frame only adds volume and clipping
 	if last_played[name] and clock - last_played[name] < 0.04 then return end
 	last_played[name] = clock
@@ -23,10 +24,10 @@ end
 
 local function update_music()
 	if not music_loaded then return end
-	if music_on and not music_playing then
+	if music_on and platform_audio and not music_playing then
 		sound.play(URL .. "music", { gain = 0.32 })
 		music_playing = true
-	elseif not music_on and music_playing then
+	elseif (not music_on or not platform_audio) and music_playing then
 		sound.stop(URL .. "music")
 		music_playing = false
 	end
@@ -41,6 +42,15 @@ end
 function M.set(sound_enabled, music_enabled)
 	sound_on = sound_enabled
 	music_on = music_enabled
+	update_music()
+end
+
+-- Platform audio state (Playgama Bridge audio_state_changed / is_audio_enabled).
+-- Muting here does not change the player's saved sound/music settings.
+function M.set_platform_audio(enabled)
+	enabled = enabled ~= false
+	if platform_audio == enabled then return end
+	platform_audio = enabled
 	update_music()
 end
 

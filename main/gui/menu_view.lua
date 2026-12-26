@@ -7,6 +7,7 @@ local layout = require "main.modules.layout"
 local i18n = require "main.modules.i18n"
 local progress = require "main.modules.progress"
 local config = require "main.modules.config"
+local playgama = require "main.modules.playgama"
 
 local M = {}
 
@@ -86,6 +87,11 @@ function M.build(app, parent)
 	ui.box(cp, "coin", -70, 0, 54, 54)
 	ui.text(cp, tostring(progress.data.coins), 18, 1, 32)
 	round_button(root, vw - 60, vh - 46, 78, ui.PURPLE, "icon_gear", nil, function() app.open_popup("settings") end)
+	if playgama.leaderboard_available() then
+		round_button(root, vw - 150, vh - 46, 78, ui.TEAL, "star", i18n.get("LEADERBOARD"), function()
+			app.open_leaderboard()
+		end)
+	end
 
 	-- side buttons over the wall: gift on the right, star chest and tasks on the left
 	local sy = portrait and ty - 250 or vh * 0.56
@@ -146,10 +152,9 @@ function M.build(app, parent)
 		ui.text(badge, "!", 0, 2, 30)
 		ui.pulse(badge, 1.15, 0.5)
 	end
-	local url = sys.get_config_string("cafe.more_games_url", "")
-	if url ~= "" then
+	if playgama.has_more_games() then
 		round_button(root, vw / 2 - dx, dy, 112, ui.BLUE, "icon_gamepad", i18n.get("MORE_GAMES"), function()
-			app.more_games(url)
+			app.more_games()
 		end, label_w)
 	end
 end

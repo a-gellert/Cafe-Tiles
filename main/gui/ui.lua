@@ -202,7 +202,7 @@ end
 
 -- Runs fn later unless the screen was rebuilt meanwhile. Callbacks made while a popup is
 -- built die with that popup too: a popup closes without a rebuild (Continue -> tasks,
--- x2, a child popup), and its nodes are gone (Poki error reports: "Deleted node" in pop).
+-- x2, a child popup), and its nodes are gone (platform error reports: "Deleted node" in pop).
 function M.after(delay, fn)
 	local g = M.gen
 	local pg = M.layer == "popup" and M.popup_gen

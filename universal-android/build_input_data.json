@@ -11,9 +11,9 @@
   },
   "defold_sdk" : "ee283d4dad9fa451dd6399d83602e1dc25133681",
   "dependencies" : [ {
-    "url" : "https://github.com/defold/extension-poki-sdk/archive/refs/tags/4.1.0.zip",
-    "commit-sha1" : "f6da316a7623e92aeeddacd8b80c1147997fa4bd",
-    "payload-sha1" : "40dfee813a2642b0acafabaea5cedd968651fd19"
+    "url" : "https://github.com/playgama/bridge-defold/archive/refs/tags/v2.5.0.zip",
+    "commit-sha1" : "dbf17ba96add658b4629b21f11d2b62c5907dede",
+    "payload-sha1" : "8a94b89d161d21852d45fb7eaeed9f4a7a5d2df5"
   }, {
     "url" : "https://github.com/GameAnalytics/GA-SDK-DEFOLD/archive/refs/tags/4.2.6.zip",
     "commit-sha1" : "200aba6535bc52376645ee18b2d856c4cbe9a0df",

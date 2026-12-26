@@ -1,7 +1,7 @@
 -- Virtual canvas shared by the render script and the GUI.
 -- The GUI is built in virtual units; the render script maps the virtual canvas to the
 -- window, so the game keeps its proportions on any screen. Two compositions:
--- portrait (phones, 720x1280 design) and landscape (desktop / Poki frame, 1600x900 design).
+-- portrait (phones, 720x1280 design) and landscape (desktop / Yandex Games frame, 1600x900 design).
 local M = {}
 
 M.PORTRAIT = "portrait"

@@ -1,4 +1,4 @@
--- App controller: screens, level flow, popups, Poki events and input.
+-- App controller: screens, level flow, popups, Playgama platform events and input.
 -- Game logic lives in main/modules/*, views in main/gui/*_view.lua and popups.lua.
 local ui = require "main.gui.ui"
 local game_view = require "main.gui.game_view"
@@ -7,7 +7,7 @@ local popups = require "main.gui.popups"
 local layout = require "main.modules.layout"
 local session = require "main.modules.session"
 local progress = require "main.modules.progress"
-local poki = require "main.modules.poki"
+local playgama = require "main.modules.playgama"
 local audio = require "main.modules.audio"
 local i18n = require "main.modules.i18n"
 local config = require "main.modules.config"
@@ -18,7 +18,7 @@ local BACK = hash("back")
 local UNDO = hash("undo")
 
 local AUTO_STEP = 0.32
--- page-session minutes reported to Poki analytics (where do first sessions end?)
+-- page-session minutes reported to Playgama analytics (where do first sessions end?)
 local TIME_MARKS = { 1, 2, 3, 4, 5, 7, 10, 15, 20, 30 }
 
 local app = {}
@@ -76,7 +76,7 @@ function app.close_popup()
 	ui.remove_buttons("popup")
 end
 
-local function refresh_popup()
+function app.refresh_popup()
 	if app.popup then app.open_popup(app.popup.kind, app.popup.data, app.popup.parent) end
 end
 
@@ -105,11 +105,11 @@ end
 function app.open_gift()
 	local reward = progress.claim_gift()
 	if not reward then return end
-	poki.measure("gift", progress.gifts_taken, "claim")
+	playgama.measure("gift", progress.gifts_taken, "claim")
 	if app.popup then
 		app.open_child("chest", reward)
 	else
-		if app.screen == "game" then poki.gameplay_stop() end
+		if app.screen == "game" then playgama.gameplay_stop() end
 		app.open_popup("chest", reward)
 	end
 	if app.screen == "game" then game_view.refresh_gift() end
@@ -118,15 +118,40 @@ end
 -- the cafe album (guests / dishes) from the menu, the pause screen or the win popup
 function app.open_album(tab)
 	progress.clear_album_unseen()
-	poki.measure("button", "album", "interact")
+	playgama.measure("button", "album", "interact")
 	local data = { tab = tab or "guests" }
 	if app.popup then
 		app.open_child("album", data)
 	else
-		if app.screen == "game" then poki.gameplay_stop() end
+		if app.screen == "game" then playgama.gameplay_stop() end
 		if app.screen == "menu" then app.rebuild() end
 		app.open_popup("album", data)
 	end
+end
+
+function app.open_leaderboard()
+	if not playgama.leaderboard_available() then return end
+	playgama.measure("button", "leaderboard", "interact")
+	app.open_popup("leaderboard", {})
+end
+
+function app.leaderboard_sign_in(data)
+	if not data or data.authorizing or not playgama.authorization_supported() then return end
+	data.authorizing = true
+	app.refresh_popup()
+	playgama.authorize(function(ok)
+		data.authorizing = false
+		if ok then
+			playgama.submit_score(progress.completed_levels())
+			data.started = false
+			data.loading = true
+			data.entries = nil
+			data.error = false
+		end
+		if app.popup and app.popup.kind == "leaderboard" and app.popup.data == data then
+			app.refresh_popup()
+		end
+	end)
 end
 
 -- tab switches keep the popup stack (album over the win popup returns to it)
@@ -141,7 +166,7 @@ end
 
 function app.show_menu()
 	if app.popup and app.popup.kind == "jam" then progress.reset_streak() end
-	poki.gameplay_stop()
+	playgama.gameplay_stop()
 	app.screen = "menu"
 	app.session = nil
 	app.popup = nil
@@ -160,10 +185,10 @@ function app.start_level(level, skip_break)
 		app.popup = nil
 		app.rebuild()
 		game_view.intro()
-		poki.measure("level", level, "start")
+		playgama.measure("level", level, "start")
 		log("level", level, "start, tiles", app.session.total, "streak", progress.data.streak or 0)
 	end
-	if skip_break then go() else poki.commercial_break(level, go) end
+	if skip_break then go() else playgama.commercial_break(level, go) end
 end
 
 function app.play()
@@ -174,23 +199,27 @@ end
 
 function app.pause()
 	if app.screen ~= "game" or app.popup or app.session.status ~= "play" then return end
-	poki.gameplay_stop()
+	playgama.gameplay_stop()
+	playgama.measure("level", app.session.level, "pause")
 	app.open_popup("pause")
 end
 
 function app.resume()
 	app.close_popup()
+	if app.screen == "game" and app.session then
+		playgama.measure("level", app.session.level, "resume")
+	end
 end
 
 function app.restart()
 	progress.reset_streak()
-	poki.measure("level", app.session.level, "fail")
+	playgama.measure("level", app.session.level, "fail")
 	app.start_level(app.session.level)
 end
 
 function app.retry()
 	progress.reset_streak()
-	poki.measure("level", app.session.level, "fail")
+	playgama.measure("level", app.session.level, "fail")
 	app.start_level(app.session.level)
 end
 
@@ -220,13 +249,14 @@ function app.on_won_soon()
 		r.album = arep
 		if arep.heart_gain > 0 or arep.star_gain > 0 then
 			local hearts, stars = progress.album_totals()
-			poki.measure("album", "hearts", tostring(hearts))
-			poki.measure("album", "dishes", tostring(stars))
+			playgama.measure("album", "hearts", tostring(hearts))
+			playgama.measure("album", "dishes", tostring(stars))
 		end
 		progress.save()
 		r.missions = rep
-		poki.gameplay_stop()
-		poki.measure("level", s.level, "complete")
+		playgama.submit_score(progress.completed_levels())
+		playgama.gameplay_stop()
+		playgama.measure("level", s.level, "complete")
 		audio.play("win")
 		log("level", s.level, "won", "stars", r.stars, "coins", r.coins, "orders", r.dishes, "showcase", r.showcase, "chances", 2 - s.chances)
 		app.open_popup("win", r)
@@ -239,7 +269,7 @@ function app.on_jam_soon()
 	if session.can_second_chance(s, "free") then
 		later(0.45, s, "jam", function()
 			session.second_chance(s, "free")
-			poki.measure("level", s.level, "rescue")
+			playgama.measure("level", s.level, "rescue")
 			log("level", s.level, "free rescue")
 			game_view.process()
 			game_view.toast(i18n.get("RESCUE"), "icon_bolt", 2.6)
@@ -247,7 +277,7 @@ function app.on_jam_soon()
 		return
 	end
 	later(0.7, app.session, "jam", function()
-		poki.gameplay_stop()
+		playgama.gameplay_stop()
 		log("level", app.session.level, "jam", "chances left", app.session.chances)
 		app.open_popup("jam")
 	end)
@@ -296,7 +326,7 @@ function app.continue_coins()
 	end
 	progress.data.coins = progress.data.coins - cost
 	progress.save()
-	poki.measure("button", "continue-coins", "interact")
+	playgama.measure("button", "continue-coins", "interact")
 	app.close_popup()
 	session.second_chance(s, true)
 	game_view.spend_coins(cost)
@@ -304,8 +334,8 @@ function app.continue_coins()
 end
 
 local function rewarded(size, placement, on_ok)
-	poki.measure("rewarded", placement, "interact")
-	poki.rewarded(size, placement, function(ok)
+	playgama.measure("rewarded", placement, "interact")
+	playgama.rewarded(size, placement, function(ok)
 		if ok then
 			on_ok()
 		elseif app.screen == "game" and not app.popup then
@@ -330,7 +360,7 @@ function app.double_coins()
 		progress.add_coins(r.coins)
 		progress.save()
 		audio.play("coin")
-		refresh_popup()
+		app.refresh_popup()
 	end)
 end
 
@@ -349,15 +379,18 @@ function app.use_booster(kind)
 		audio.play("booster")
 		game_view.process()
 		game_view.refresh_boosters()
-		poki.gameplay_start()
+		playgama.gameplay_start()
 	end
 	local count = progress.data.boosters[kind] or 0
 	if count > 0 then
 		progress.data.boosters[kind] = count - 1
 		progress.save()
 		apply()
-	else
+	elseif playgama.rewarded_available() then
 		rewarded("small", "booster-" .. kind, apply)
+	else
+		audio.play("blocked")
+		game_view.toast(i18n.get("NO_AD"))
 	end
 end
 
@@ -370,8 +403,8 @@ function app.buy_decor(id)
 		audio.play("blocked")
 		return
 	end
-	poki.measure("cosmetic", id, "unlock-" .. (progress.data.decor[id] or 0))
-	if levelup then poki.measure("cosmetic", "cafe-level", "unlock-" .. levelup.cafe_level) end
+	playgama.measure("cosmetic", id, "unlock-" .. (progress.data.decor[id] or 0))
+	if levelup then playgama.measure("cosmetic", "cafe-level", "unlock-" .. levelup.cafe_level) end
 	audio.play("gift")
 	local p = app.popup
 	if p and p.kind == "decor" then
@@ -388,7 +421,7 @@ function app.set_audio(sound_on, music_on)
 	progress.save()
 	audio.load_music()
 	audio.set(sound_on, music_on)
-	refresh_popup()
+	app.refresh_popup()
 end
 
 function app.next_language()
@@ -398,15 +431,15 @@ function app.next_language()
 	app.rebuild()
 end
 
-function app.more_games(url)
-	poki.measure("button", "more-games", "interact")
-	poki.open_link(url)
+function app.more_games()
+	playgama.measure("button", "more-games", "interact")
+	playgama.more_games()
 end
 
 -- ---------------------------------------------------------------- autoplay (smoke tests)
 
 local function autoplay_step()
-	if poki.is_ad_active() then return end
+	if playgama.is_ad_active() then return end
 	if app.popup then
 		-- linger on popups so smoke-test screenshots can catch them
 		app.popup_wait = (app.popup_wait or 0) + AUTO_STEP
@@ -428,7 +461,7 @@ local function autoplay_step()
 		app.open_gift()
 	elseif app.session and app.session.status == "play" then
 		local id = session.suggest(app.session)
-		if id and game_view.tap_tile(id) then poki.gameplay_start() end
+		if id and game_view.tap_tile(id) then playgama.gameplay_start() end
 	end
 end
 
@@ -437,52 +470,75 @@ end
 function init(self)
 	msg.post(".", "acquire_input_focus")
 	math.randomseed(os.time())
-	poki.init()
-	progress.load(sys.get_config_int("cafe.fresh", 0) == 1)
-	local start = sys.get_config_int("cafe.start_level", 0)
-	if start > 0 then progress.data.level = start end
-	if sys.get_config_int("cafe.debug_coins", 0) > 0 then progress.data.coins = sys.get_config_int("cafe.debug_coins", 0) end
-	i18n.set(progress.data.lang ~= "" and progress.data.lang or i18n.detect())
-	audio.set(progress.data.sound, progress.data.music)
-	app.autoplay = sys.get_config_int("cafe.autoplay", 0) == 1
-	app.auto_t = 0
+	playgama.init()
+	audio.set_platform_audio(playgama.is_audio_enabled())
+	playgama.on_audio_changed = function(enabled)
+		audio.set_platform_audio(enabled)
+	end
+	playgama.on_pause_changed = function(paused)
+		app.platform_paused = paused
+	end
+	app.platform_paused = false
+	app.ready = false
+
 	app.dw = sys.get_config_int("display.width", 540)
 	app.dh = sys.get_config_int("display.height", 960)
-	update_size()
-	app.resize_t = nil
-	-- straight into gameplay (Poki: no menus before playing); the cafe menu is one tap away
-	app.start_level(progress.data.level, true)
-	app.time_mark = 1
-	-- load background music after the main game has finished loading
-	timer.delay(0.2, false, function()
-		audio.load_music()
-	end)
-	-- visual QA: open a screen or popup right away
-	-- (cafe.debug_popup = menu | win | jam | pause | decor | settings | gift | levelup | album)
-	local dp = sys.get_config_string("cafe.debug_popup", "")
-	if dp ~= "" then
-		if dp == "menu" or dp == "decor" or dp == "settings" or dp == "levelup" or dp == "album" then app.show_menu() end
-		if dp == "jam" then app.session.status = "jam" end
-		if dp == "menu" then
-			-- the menu itself
-		elseif dp == "levelup" then
-			app.open_popup("chest", { coins = 120, booster = "shuffle", cafe_level = 3 })
-		elseif dp == "gift" then
-			app.open_popup("chest", { coins = 25, booster = "rush", gift = true })
-		elseif dp == "album" then
-			app.open_album("guests")
-		else
-			app.open_popup(dp, dp == "win" and { stars = 3, coins = 128, earned = 92, bonus = 36, showcase = 2, dishes = 10, served = 9, streak = 2 } or nil)
+
+	local function start()
+		local start_level = sys.get_config_int("cafe.start_level", 0)
+		if start_level > 0 then progress.data.level = start_level end
+		if sys.get_config_int("cafe.debug_coins", 0) > 0 then progress.data.coins = sys.get_config_int("cafe.debug_coins", 0) end
+		i18n.set(progress.data.lang ~= "" and progress.data.lang or i18n.detect())
+		audio.set(progress.data.sound, progress.data.music)
+		app.autoplay = sys.get_config_int("cafe.autoplay", 0) == 1
+		app.auto_t = 0
+		update_size()
+		app.resize_t = nil
+		-- straight into gameplay (platform guidelines: no menus before playing); the cafe menu is one tap away
+		app.start_level(progress.data.level, true)
+		playgama.submit_score(progress.completed_levels())
+		app.time_mark = 1
+		-- load background music after the main game has finished loading
+		timer.delay(0.2, false, function()
+			audio.load_music()
+		end)
+		-- visual QA: open a screen or popup right away
+		-- (cafe.debug_popup = menu | win | jam | pause | decor | settings | gift | levelup | album | leaderboard)
+		local dp = sys.get_config_string("cafe.debug_popup", "")
+		if dp ~= "" then
+			if dp == "menu" or dp == "decor" or dp == "settings" or dp == "levelup" or dp == "album" or dp == "leaderboard" then app.show_menu() end
+			if dp == "jam" then app.session.status = "jam" end
+			if dp == "menu" then
+				-- the menu itself
+			elseif dp == "levelup" then
+				app.open_popup("chest", { coins = 120, booster = "shuffle", cafe_level = 3 })
+			elseif dp == "gift" then
+				app.open_popup("chest", { coins = 25, booster = "rush", gift = true })
+			elseif dp == "album" then
+				app.open_album("guests")
+			elseif dp == "leaderboard" then
+				app.open_leaderboard()
+			else
+				app.open_popup(dp, dp == "win" and { stars = 3, coins = 128, earned = 92, bonus = 36, showcase = 2, dishes = 10, served = 9, streak = 2 } or nil)
+			end
 		end
+		app.ready = true
+		-- required platform message: the first playable frame is ready
+		timer.delay(0.1, false, function()
+			if app.ready then playgama.game_ready() end
+		end)
 	end
+
+	progress.load(sys.get_config_int("cafe.fresh", 0) == 1, start)
 end
 
 function update(self, dt)
+	if not app.ready then return end
 	app.page_time = (app.page_time or 0) + dt
 	local mark = TIME_MARKS[app.time_mark or 1]
 	if mark and app.page_time >= mark * 60 then
 		app.time_mark = (app.time_mark or 1) + 1
-		poki.measure("playtime", mark, "minutes")
+		playgama.measure("playtime", mark, "minutes")
 	end
 	audio.update(dt)
 	if update_size() then app.resize_t = 0.12 end
@@ -493,7 +549,7 @@ function update(self, dt)
 			app.rebuild()
 		end
 	end
-	if poki.is_ad_active() then return end
+	if playgama.is_ad_active() or app.platform_paused then return end
 	if app.screen == "game" and app.session and not app.popup then
 		-- the gift track counts real level play only
 		if app.session.running and app.session.status == "play" then progress.play_time = progress.play_time + dt end
@@ -515,7 +571,7 @@ local function to_virtual(action)
 end
 
 function on_input(self, action_id, action)
-	if poki.is_ad_active() then return true end
+	if not app.ready or playgama.is_ad_active() or app.platform_paused then return true end
 	if action_id == TOUCH then
 		local x, y = to_virtual(action)
 		local layer = app.popup and "popup" or "screen"
@@ -526,7 +582,7 @@ function on_input(self, action_id, action)
 				ui.press(b)
 			elseif app.screen == "game" and not app.popup and app.session then
 				audio.load_music()
-				if game_view.tap(x, y) then poki.gameplay_start() end
+				if game_view.tap(x, y) then playgama.gameplay_start() end
 			end
 		elseif action.released and app.pressed then
 			local b = app.pressed

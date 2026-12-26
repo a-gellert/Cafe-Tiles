@@ -2,7 +2,7 @@
 
 ## 1. Концепция
 
-Казуальный «3 Tiles» + спокойный симулятор кафе для Poki, для любой аудитории. Цикл: разобрать слоистый стол с едой → собирать тройки в поднос → тройки уходят на заказы гостей (x2 и чаевые) или на витрину → монеты → декор кафе → следующий уровень сложнее. Без таймеров ухода и наказаний: любая тройка приносит монеты.
+Казуальный «3 Tiles» + спокойный симулятор кафе для Яндекс Игр (Playgama Bridge), для любой аудитории. Цикл: разобрать слоистый стол с едой → собирать тройки в поднос → тройки уходят на заказы гостей (x2 и чаевые) или на витрину → монеты → декор кафе → следующий уровень сложнее. Без таймеров ухода и наказаний: любая тройка приносит монеты.
 
 ## 2. Правила (как в коде, `main/modules/session.lua`)
 
@@ -87,34 +87,38 @@
 
 Стартовые бустеры: отмена 3, перемешать 2, срочный заказ 1. Пустой бустер = видео (+1 использование, применяется сразу).
 
-## 5. Монетизация и аналитика: Poki SDK, Unity Ads, GameAnalytics
+## 5. Монетизация и аналитика: Playgama Bridge (Яндекс Игры), Unity Ads, GameAnalytics
 
 Архитектура кросс-платформенной монетизации и аналитики выстроена по принципу абстракции и безопасного разделения (`main/modules/`):
 - `ads.lua`: мультипровайдер рекламы, определяющий доступную сеть в зависимости от платформы и среды запуска:
-  - **Poki SDK** (`poki_sdk`): работает в HTML5 сборке Poki.
+  - **Playgama Bridge** (`bridge-defold` v2.5.0, конфиг `res/web/playgama-bridge-config.json`): работает в HTML5-сборке, на Яндекс Играх — через Yandex Games SDK (`adv.showFullscreenAdv`, `adv.showRewardedVideo`). Награда выдаётся только в состоянии `rewarded`, не в `closed`; межстраничная реклама на переходах с 5-го уровня, частоту держит сам Bridge (свой таймер не нужен).
   - **Unity Ads** (`unity_ads.lua`, нативное расширение `AGulev/defold-extension-unity-ads` v4.21.0): работает на мобильных платформах (Android, iOS).
-  - **Desktop / Sim**: безопасная заглушка без крашей, с моментальной выдачей наград для тестирования и CI.
+  - **Desktop / Sim**: безопасная заглушка без крашей; в HTML5 вне площадки Playgama Bridge возвращает `is_rewarded_supported = false`, и rewarded-кнопки скрываются.
 - `unity_ads.lua`: обёртка над `unityads`. Выполняет инициализацию, предзагрузку `Interstitial` и `Rewarded`, обработку событий жизненного цикла (загрузка, показ, завершение, пропуск, ошибки) и перезагрузку следующего слота.
 - `analytics.lua`: единый мост аналитики:
   - **GameAnalytics** (`GameAnalytics/GA-SDK-DEFOLD` v4.2.6):
     - Прогрессия уровней: `level_start`, `level_complete` (со счётом/монетами), `level_fail`.
     - Дизайн-события: `gift:claim`, `album:hearts`, `album:dishes`, `button:*:interact`, `rewarded:*:visible/interact`, `cosmetic:*:unlock`, `playtime:*`.
-    - Ad-события: отслеживание показов, кликов, ошибок и начислений (`Show`, `RewardReceived`, `FailedShow`, `Clicked`).
-  - **Poki SDK measure**: транслирует события в `poki_sdk.measure` при запуске на Poki.
-- `poki.lua`: сохранён как высокоуровневый фасад для контроллеров и представлений (`game.gui_script`, `popups.lua`), перенаправляя вызовы рекламы в `ads.lua` и метрик в `analytics.lua`.
+    - Ad-события: отслеживание показов, кликов, ошибок и начислений (`Show`, `RewardReceived`, `FailedShow`, `Clicked`) с типом (`Interstitial`, `RewardedVideo`) и сетью (`playgama`, `unityads`).
+  - **Playgama analytics**: `bridge.analytics.send` для игровых событий (`level_rescue`, `gift_claim`, `album_*`, `button_interact`, `rewarded_*`, `cosmetic_unlock`, `playtime`); lifecycle-события (`level_started/completed/failed/paused/resumed`, `gameplay_started/stopped`, `game_ready`, реклама) Bridge записывает сам из platform messages.
+- `playgama.lua`: высокоуровневый фасад для контроллеров и представлений (`game.gui_script`, `popups.lua`), перенаправляя вызовы рекламы в `ads.lua`, метрик в `analytics.lua`, а lifecycle-сообщения, паузу/звук, кросс-промо и лидерборды — в `bridge.platform` / `bridge.cross_promo` / `bridge.leaderboards`. Лидерборд `cafe` (тип `in_game` на Яндекс Играх) ранжирует по числу пройденных уровней: `playgama.submit_score(progress.completed_levels())` при входе и победе (только для авторизованных), окно `popups.leaderboard` показывает `get_entries` и кнопку входа через `bridge.player.authorize`.
+- `progress.lua`: сохранение и загрузка только через `bridge.storage` (на Яндекс Играх — облачные данные игрока Yandex SDK), компактная Lua-сериализация под ключом `save`; `bridge.platform.language` — исходный язык локализации (`i18n.detect`).
 
 | Момент | Вызов | Действие |
 |---|---|---|
-| Первый успешный тап на уровне, тап после паузы/рекламы | `poki.gameplay_start` | Старт сессии Poki (идемпотентно) |
-| Пауза, попап победы/завала, выход в меню | `poki.gameplay_stop` | Остановка таймеров Poki |
-| Старт уровня из меню, «Дальше», «Ещё раз», «Заново» | `poki.commercial_break(level, cb)` | Interstitial (Poki на Web, Unity Ads `Interstitial_Android` на Mobile с 5-го уровня) |
-| Срочный заказ / отмена / перемешать при 0, второй шанс, x2 | `poki.rewarded(size, placement, cb)` | Rewarded video (Poki на Web, Unity Ads `Rewarded_Android` на Mobile) |
-| Аналитика и прогрессия | `analytics.*`, `poki.measure` | GameAnalytics Progression + Design Events, Poki measure |
-| «Другие игры» | `poki.open_link(more_games_url)` | `open_external_link` Poki или `sys.open_url` |
+| Первый успешный тап на уровне, тап после паузы/рекламы | `playgama.gameplay_start` | `gameplay_started` (идемпотентно) |
+| Пауза, попап победы/завала, выход в меню | `playgama.gameplay_stop` | `gameplay_stopped` |
+| Пауза/продолжение уровня | `playgama.measure("level", level, "pause"/"resume")` | `level_paused` / `level_resumed` |
+| Первый играбельный кадр | `playgama.game_ready` | `game_ready` (Yandex `LoadingAPI.ready()`) |
+| Старт уровня из меню, «Дальше», «Ещё раз», «Заново» | `playgama.commercial_break(level, cb)` | Interstitial (Playgama Bridge на Web / Яндекс Играх, Unity Ads `Interstitial_Android` на Mobile с 5-го уровня) |
+| Срочный заказ / отмена / перемешать при 0, второй шанс, x2 | `playgama.rewarded(size, placement, cb)` | Rewarded video (Playgama Bridge на Web / Яндекс Играх, Unity Ads `Rewarded_Android` на Mobile) |
+| Аналитика и прогрессия | `analytics.*`, `playgama.measure` | GameAnalytics Progression + Design Events, Playgama analytics |
+| «Другие игры» | `playgama.more_games()` | `bridge.cross_promo.show()` (каталог игр Яндекса; кнопка только на Яндекс Играх) |
+| Рейтинг «cafe» | `playgama.submit_score(progress.completed_levels())` | `bridge.leaderboards.set_score("cafe", пройдено_уровней)` при входе/победе; окно `popups.leaderboard` — `get_entries` + вход по `bridge.player.authorize` (кнопка «Рейтинг» в меню) |
 
-На время рекламы ввод и обновление уровня стоят (`ads.is_ad_active()`). Звук глушится автоматически. Любая сессия сразу запускает текущий уровень без меню (Poki: «ideally placing players directly into gameplay»), меню-кафе открывается кнопкой «домой».
+На время рекламы и системной паузы площадки ввод и обновление уровня стоят (`ads.is_ad_active()`, `app.platform_paused`). Звук глушится по `audio_state_changed` / `is_audio_enabled` (без изменения настроек игрока). Любая сессия сразу запускает текущий уровень без меню, меню-кафе открывается кнопкой «домой».
 
-Требования Poki к кнопкам (developers.poki.com/guide/requirements-quality), соблюдены в окнах победы и завала: у rewarded-кнопки всегда есть обычная альтернатива, обычная кнопка не меньше и стоит выше или рядом, rewarded-кнопки не зелёные (фиолетовые) и с иконкой видео. Значок видео на бустерах золотой.
+Правила rewarded-кнопок соблюдены в окнах победы и завала: у rewarded-кнопки всегда есть обычная альтернатива, обычная кнопка не меньше и стоит выше или рядом, rewarded-кнопки не зелёные (фиолетовые) и с иконкой видео; при `is_rewarded_supported = false` rewarded-кнопки (x2, второй шанс, значок видео на пустых бустерах) скрываются. Значок видео на бустерах золотой.
 
 ## 6. Интерфейс
 
@@ -138,13 +142,15 @@
 | `tools/sim.lua` | баланс уровней ботом; печатает монеты комбо, подарки, сердца/звёзды и бонус кафе-альбома | `luajit-64.exe tools/sim.lua 1 60 0.9` (LuaJIT из `%LOCALAPPDATA%/Defold/unpack/*/x86_64-win32/bin`) |
 | `tools/sim_casual.lua` | как часто казуальный игрок видит окно завала (с подсказкой и бесплатным спасением) | `luajit-64.exe tools/sim_casual.lua 1 30 2.0 0.4 40` |
 | `tools/build_web.sh` | debug wasm-web в `bundle/web` | `sh tools/build_web.sh` |
-| `tools/build_poki.sh` | release + `poki.zip` | `sh tools/build_poki.sh` |
-| `tools/web_smoke.js` | бандл в headless Edge с моком Poki, консоль + скриншоты, клики | `node tools/web_smoke.js "bundle/web/Cafe Tiles" out --size=360x720 --autoplay=1` |
+| `tools/build_yandex.sh` | release + `yandex.zip` | `sh tools/build_yandex.sh` |
+| `tools/web_smoke.js` | бандл в headless Edge с моком Yandex Games SDK (Playgama Bridge, `?platform_id=yandex`), консоль + скриншоты, клики | `node tools/web_smoke.js "bundle/web/CafeTiles" out --size=360x720 --autoplay=1` |
 
 Ключи `game.project → [cafe]` (для тестов передаются как `--config=cafe.x=...`): `autoplay` (бот играет сам, на попапах ждёт 1.6 с), `fresh` (игнорировать сохранение), `start_level`, `debug_coins`, `debug_popup` (menu/win/jam/pause/decor/settings/gift/levelup/album), `more_games_url`.
 
 ## 8. Проверено
 
+- Лидерборд «cafe» (2026-12-21): debug wasm-web + headless Edge с моком Yandex SDK. `leaderboards.type = in_game`; `leaderboard setScore cafe 0` при старте и `setScore cafe 1` после победы на 1-м уровне; окно «Рейтинг» (`--popup=leaderboard`) показывает записи `getEntries` (ранг, имя, очки, подсветка игрока), кнопка «Войти» при `unauthorized=1` открывает `auth.openAuthDialog`, после входа отправляет счёт и перезагружает список; в меню есть кнопка «Рейтинг». Без ошибок Lua. `tools/gen_font.js`: 202 глифа, новых символов не потребовалось.
+- Playgama Bridge / Яндекс Игры (2026-12-17): release и debug wasm-web собираются с `playgama/bridge-defold` v2.5.0; в бандле рядом с `index.html` лежат `playgama-bridge-config.json`, `playgama-bridge.js`, `cpp_helper.js`. Headless Edge с моком Yandex Games SDK (`?platform_id=yandex`): `YaGames.init`, `LoadingAPI.ready` (`game_ready`), `GameplayAPI.start/stop` (`gameplayStart/gameplayStop`), облачные сохранения (`getData/setData`), rewarded (`rewardedVideo`, x2 удваивает монеты и обновляет окно победы), interstitial (`fullscreenAdv` после стартовой задержки Bridge, уровень продолжается при раннем пропуске), русский язык из `environment.i18n.lang`, кнопка «Другие игры» в меню; без ошибок Lua. В mock-режиме Playgama (вне площадки) rewarded-кнопка x2 скрыта. `tools/sim.lua 1 5 0.9`: 5/5 побед, баланс не изменился. Прогресс-сериализация `progress.lua` (включая числовые ключи звёзд) проверена round-trip в LuaJIT.
 - Фаза 6: `tools/sim.lua 1 30` на 1.2, 1.8 и 2.5 с на тап — бот проходит 30/30, альбом даёт 29/40 сердец, 27/36 звёзд блюд, 2 125 монет и +14% к монетам; попапы альбома, победы, декора и заданий, экран игры и меню собраны в LuaJIT с заглушками GUI без ошибок; все изменённые Lua-модули проходят `loadfile`. Полный wasm-web/headless Edge прогон в этом окружении не перезапускался.
 - Фаза 4, headless Edge (release): меню, магазин декора в портрете и альбоме, три покупки подряд с анимацией и окном «Новый уровень кафе!», окна победы на 1-м и 6-м уровнях (полоса цели, порядок кнопок), окно уровня кафе. Симуляции `sim.lua` (100 уровней) и `sim_casual.lua` (40 уровней).
 
@@ -157,11 +163,11 @@
 
 - Больше уровней декора и тематические сезоны кафе; ежедневные награды.
 - Звёзды уровня → сундуки; редкие «золотые» варианты гостей в альбоме.
-- Таблица лидеров или Poki-аккаунт (`get_user`) для облачного сохранения.
+- Таблица лидеров Яндекса (`bridge.leaderboards`) или достижения; ежедневные награды.
 
 ## 11. Плейтайм и удержание (цель: 20+ минут за сессию)
 
-Плейтайм Poki = время в игре за сессию. Рычаги: «ещё один уровень» после каждой победы, награда каждые 1–2 уровня, меньше выходов после проигрыша, коллекции, которые заполняются сами собой.
+Плейтайм = время в игре за сессию. Рычаги: «ещё один уровень» после каждой победы, награда каждые 1–2 уровня, меньше выходов после проигрыша, коллекции, которые заполняются сами собой.
 
 | Механика | Где в коде | Что держит игрока |
 |---|---|---|
@@ -193,7 +199,7 @@
 | 1.8 с | 76.7 мин | 2.56 мин | ≈8 | 29 | 12 |
 | 2.5 с | 104.8 мин | 3.49 мин | ≈6 | 29 | 12 |
 
-Контента хватает: 20 минут живой сессии — это 6–11 уровней, к этому времени игрок получает подарок на 20-й минуте, несколько сердец альбома, 1–2 уровня кафе и обычно новое украшение. Дальше плейтайм упирается в то, не уходит ли игрок раньше: это смотреть по `measure` level start/complete/fail и `playtime N` в Poki Inspector и в статистике Poki.
+Контента хватает: 20 минут живой сессии — это 6–11 уровней, к этому времени игрок получает подарок на 20-й минуте, несколько сердец альбома, 1–2 уровня кафе и обычно новое украшение. Дальше плейтайм упирается в то, не уходит ли игрок раньше: это смотреть по событиям `level_started/completed/failed` и `playtime` в Playgama analytics и статистике Яндекс Игр.
 
 ## 12. Сочность и визуал (фаза 3)
 
@@ -228,19 +234,19 @@
 | Движок | `main/game.appmanifest` (подключён в `game.project → [native_extension]`): без физики 2D/3D, rig/model, particle FX, tilemap, записи видео, профайлера, live update, модулей `image` и `types`, Basis-транскодера и rich text. Оставлены GUI, звук (WAV + Ogg Vorbis), ввод, шрифты. Поля манифеста: только `excludeLibs`, `excludeSymbols`, `symbols`, `libs` (пустой `jsLibs` сервер сборки отвергает) |
 | Звук | Ogg Vorbis: музыка 24 кГц моно q2 (138 КБ на 41.7 с), эффекты 22 кГц q4; `place` и `button` остаются WAV (заголовки Vorbis больше самого звука). Было 890 КБ WAV, стало 233 КБ |
 | Текстуры | атлас RGBA без сжатия (Basis исключён из движка, `--texture-compression` не нужен) |
-| Пути ресурсов | `--experimental-path-minification` в `tools/build_poki.sh` |
+| Пути ресурсов | `--experimental-path-minification` в `tools/build_yandex.sh` |
 | Страница загрузки | `main/html5/pastel.css`: фон латте с шалфеем и оранжевая полоска загрузки |
 | Шрифт | глифы = ASCII + символы из `i18n.lua` (202 вместо 269), банк глифов меньше |
 
-Результат (release, `tools/build_poki.sh`):
+Результат (release, `tools/build_yandex.sh`):
 
-| | До фазы 3 | После |
+| | До фазы 3 | После (Playgama Bridge 2.5.0) |
 |---|---|---|
-| `CafeTiles.wasm` | 2.91 МБ | 1.76 МБ |
-| `game0.arcd` (данные) | 1.37 МБ | 0.73 МБ |
-| `poki.zip` | 2.49 МБ | 1.39 МБ |
+| `CafeTiles.wasm` | 2.91 МБ | 1.91 МБ |
+| `game0.arcd` + `game1.arcd` (данные) | 1.37 МБ | 2.74 МБ |
+| `yandex.zip` | 2.49 МБ | 3.55 МБ |
 
-Крупнейшие ресурсы теперь: атлас 2048×1024 RGBA (≈300 КБ в архиве), банк глифов, музыка 138 КБ. Бандл из редактора с вариантом debug и символами (как в `.editor_settings`) заметно больше: для Poki собирать `sh tools/build_poki.sh` или Bundle → Poki с вариантом Release.
+Крупнейшие ресурсы теперь: атлас 2048×1024 RGBA (≈300 КБ в архиве), банк глифов, музыка 138 КБ, локальный fallback `playgama-bridge.js` (≈400 КБ, сжимается в zip до ≈113 КБ). Бандл из редактора с вариантом debug и символами (как в `.editor_settings`) заметно больше: для Яндекс Игр собирать `sh tools/build_yandex.sh` или Bundle → HTML5 с вариантом Release.
 
 ## 14. Мета: кафе, декор, цели
 
@@ -259,6 +265,23 @@
 Отладка: `--config=cafe.debug_popup=menu` (меню), `decor` (магазин поверх меню), `levelup` (окно уровня кафе), `album` (кафе-альбом).
 
 ## 10. Журнал изменений
+
+- 2026-12-21: Лидерборд «cafe» для Яндекс Игр.
+  - В `res/web/playgama-bridge-config.json` добавлен `leaderboards: [{ "id": "cafe", "isMain": true }]` (в консоли Яндекс Игр нужна таблица лидеров с техническим именем `cafe`, числовой результат, сортировка по убыванию).
+  - Счёт = количество пройденных уровней (`progress.completed_levels()`); отправляется при входе в игру и после победы (`playgama.submit_score`) для авторизованных игроков.
+  - `playgama.lua`: обёртки `leaderboard_available`, `is_authorized`, `authorization_supported`, `authorize`, `player_id`, `submit_score`, `fetch_leaderboard` (тип `in_game` на Яндексе).
+  - UI: кнопка «Рейтинг» в меню (рядом с настройками, только при `leaderboard_available`), окно `popups.leaderboard`: топ-12 игроков (`get_entries`), подсветка текущего игрока, свой результат, кнопка «Войти» через `bridge.player.authorize` для гостей; строки добавлены на 7 языках.
+  - `tools/web_smoke.js`: мок Yandex SDK получил `ysdk.leaderboards` (`setScore`/`getEntries`) и режим `--unauthorized=1` для проверки входа.
+  - Проверено: см. раздел 8.
+
+- 2026-12-17: Переход с Poki SDK на Playgama Bridge 2.5.0 под Яндекс Игры.
+  - Удалена зависимость `defold/extension-poki-sdk` и модуль `main/modules/poki.lua`; подключён `playgama/bridge-defold` v2.5.0, шаблон HTML5 обновлён под инициализацию Bridge до старта движка, добавлен `res/web/playgama-bridge-config.json` (Яндекс Игры, реклама, кросс-промо из каталога Яндекса) и `bundle_resources = /res`.
+  - `main/modules/playgama.lua` — новый фасад: `game_ready`, `gameplay_started/stopped`, `level_started/completed/failed/paused/resumed`, реклама через `bridge.advertisement` (награда только в состоянии `rewarded`), пауза/звук по событиям площадки, кросс-промо `bridge.cross_promo`.
+  - `ads.lua` переведён на `bridge.advertisement` (interstitial/rewarded) с сохранением Unity Ads на Android/iOS; при `is_rewarded_supported = false` rewarded-кнопки (x2, второй шанс, значок видео на пустых бустерах) скрываются, бустер без запаса показывает тост «Нет видео».
+  - `analytics.lua` отправляет игровые события в Playgama analytics (`bridge.analytics.send`) и GameAnalytics; `progress.lua` сохраняет/загружает прогресс только через `bridge.storage` (облачные сохранения Яндекс Игр), `i18n.detect` использует `bridge.platform.language`.
+  - «Другие игры» в меню работают только на Яндекс Играх через `bridge.cross_promo.show()` (внешние ссылки на Яндексе запрещены); `more_games_url` удалён из `game.project`.
+  - Сборка: `tools/build_poki.sh` заменён на `tools/build_yandex.sh` (`yandex.zip`), `tools/web_smoke.js` тестирует Yandex-адаптер с моком Yandex Games SDK (`?platform_id=yandex`).
+  - Проверено: debug/release wasm-web собираются, смоук-тест в headless Edge с моком Yandex Games SDK проходит без ошибок (см. раздел 8).
 
 - 2026-11-19: Интеграция GameAnalytics и Unity Ads.
   - GameAnalytics:

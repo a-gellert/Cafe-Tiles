@@ -10,6 +10,7 @@ local i18n = require "main.modules.i18n"
 local progress = require "main.modules.progress"
 local levels = require "main.modules.levels"
 local album = require "main.modules.album"
+local playgama = require "main.modules.playgama"
 
 local M = {}
 
@@ -351,10 +352,11 @@ local function update_progress()
 end
 
 local function update_boosters()
+	local rewarded = playgama.rewarded_available()
 	for kind, b in pairs(V.boosters) do
 		local count = progress.data.boosters[kind] or 0
 		gui.set_enabled(b.badge, count > 0)
-		gui.set_enabled(b.ad, count <= 0)
+		gui.set_enabled(b.ad, count <= 0 and rewarded)
 		gui.set_text(b.count, tostring(count))
 	end
 end
@@ -962,7 +964,7 @@ local function booster_button(parent, kind, x, color, icon_name, label)
 	ui.fit(txt, 140, 22)
 	local badge = ui.box(b, "btn_round", 38, 38, 40, 40, ui.CORAL)
 	local count = ui.text(badge, "0", 0, 2, 26)
-	local ad = ui.box(b, "btn_round", 38, 38, 44, 44, ui.GOLD)   -- Poki: rewarded buttons are never green
+	local ad = ui.box(b, "btn_round", 38, 38, 44, 44, ui.GOLD)   -- rewarded buttons are never green
 	ui.icon(ad, "icon_ad", 0, 2, 28)
 	V.boosters[kind] = { node = b, badge = badge, count = count, ad = ad }
 	ui.button(b, 110, 110, function() V.app.use_booster(kind) end, { silent = true })
@@ -1031,7 +1033,7 @@ function M.build(app, parent)
 	-- HUD
 	local hud = ui.pane(V.root, vw / 2, R.hud_y)
 	local half = vw / 2
-	-- coins left (clear of the Poki pill), level between coins and pause
+	-- coins left (clear of the platform pill), level between coins and pause
 	local cp = ui.slice(hud, "panel", -half + 140, 0, 180, 58, PILL, 28)
 	V.coin_hud = cp
 	V.coin_icon = ui.box(cp, "coin", -66, 0, 54, 54)

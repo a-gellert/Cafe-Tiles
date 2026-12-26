@@ -1,11 +1,18 @@
--- Persistent player data (sys.save; IndexedDB on HTML5).
+-- Persistent player data through Playgama Bridge storage (Yandex cloud saves /
+-- platform storage, with bridge fallback on desktop and mobile).
+-- The save is encoded as a compact Lua-literal string under one key so numeric-keyed
+-- tables (level stars) survive JSON storage serialization.
 local config = require "main.modules.config"
 local decor = require "main.modules.decor"
 local album = require "main.modules.album"
 
+local ok_bridge, bridge = pcall(require, "bridge.bridge")
+if not ok_bridge then bridge = nil end
+
 local M = {}
 
 local VERSION = 1
+local SAVE_KEY = "save"
 
 local function defaults()
 	return {
@@ -33,8 +40,39 @@ end
 
 M.data = defaults()
 
-local function save_path()
-	return sys.get_save_file("cafe_tiles", "save.dat")
+local function encode_value(v)
+	local t = type(v)
+	if t == "table" then
+		local parts = {}
+		for k, val in pairs(v) do
+			local kt = type(k)
+			local vt = type(val)
+			if (kt == "string" or kt == "number")
+				and (vt == "string" or vt == "number" or vt == "boolean" or vt == "table") then
+				local key = kt == "string" and ("[" .. string.format("%q", k) .. "]") or ("[" .. tostring(k) .. "]")
+				parts[#parts + 1] = key .. "=" .. encode_value(val)
+			end
+		end
+		return "{" .. table.concat(parts, ",") .. "}"
+	elseif t == "string" then
+		return string.format("%q", v)
+	elseif t == "number" then
+		if v ~= v or v == math.huge or v == -math.huge then return "0" end
+		return tostring(v)
+	elseif t == "boolean" then
+		return tostring(v)
+	end
+	return "nil"
+end
+
+local function decode_value(s)
+	if type(s) ~= "string" or s == "" then return nil end
+	local loader = loadstring or load
+	local fn = loader and loader("return " .. s)
+	if not fn then return nil end
+	local ok, value = pcall(fn)
+	if ok and type(value) == "table" then return value end
+	return nil
 end
 
 local function merge(dst, src)
@@ -47,20 +85,45 @@ local function merge(dst, src)
 	end
 end
 
-function M.load(fresh)
-	local d = defaults()
-	if not fresh then
-		local ok, saved = pcall(sys.load, save_path())
-		if ok and type(saved) == "table" and saved.version then merge(d, saved) end
-	end
+local function finalize(d)
 	-- saves from before cafe levels: no rewards for levels reached back then
 	d.cafe_level = math.max(d.cafe_level, decor.cafe_level(d.decor))
 	d.album = album.ensure(d.album)
 	M.data = d
 end
 
+function M.load(fresh, on_done)
+	local d = defaults()
+	if fresh or not bridge or not bridge.storage or not bridge.storage.get then
+		finalize(d)
+		if on_done then on_done() end
+		return
+	end
+	local done = false
+	local function complete(saved)
+		if done then return end
+		done = true
+		if type(saved) == "string" then saved = decode_value(saved) end
+		if type(saved) == "table" then merge(d, saved) end
+		finalize(d)
+		if on_done then on_done() end
+	end
+	local ok = pcall(bridge.storage.get, { SAVE_KEY }, function(_, data)
+		complete(data and data[SAVE_KEY])
+	end, function()
+		complete(nil)
+	end)
+	if not ok then complete(nil) end
+end
+
 function M.save()
-	pcall(sys.save, save_path(), M.data)
+	if not bridge or not bridge.storage or not bridge.storage.set then return end
+	pcall(bridge.storage.set, { [SAVE_KEY] = encode_value(M.data) }, function() end, function() end)
+end
+
+-- Number of finished levels: the "cafe" Yandex leaderboard score.
+function M.completed_levels()
+	return math.max(0, (M.data.level or 1) - 1)
 end
 
 function M.coin_mult()

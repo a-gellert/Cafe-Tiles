@@ -5,7 +5,7 @@ local progress = require "main.modules.progress"
 local decor = require "main.modules.decor"
 local session = require "main.modules.session"
 local audio = require "main.modules.audio"
-local poki = require "main.modules.poki"
+local playgama = require "main.modules.playgama"
 local missions = require "main.modules.missions"
 local config = require "main.modules.config"
 local layout = require "main.modules.layout"
@@ -92,7 +92,7 @@ builders.win = function(app, data)
 	local level = app.session and app.session.level or progress.data.level
 	local reveal = level >= config.REVEAL_LEVEL
 	local has_streak = r.streak and r.streak >= 2
-	local offer_x2 = reveal and not r.doubled
+	local offer_x2 = reveal and not r.doubled and playgama.rewarded_available()
 	-- rows top-down (distance of each row centre from the panel top)
 	local y_coins = 320 + (has_streak and 50 or 0)
 	local y_stats = y_coins + 92
@@ -204,8 +204,8 @@ builders.win = function(app, data)
 		end
 	end
 
-	-- Poki: the plain Continue is the primary button, above and bigger than the video one,
-	-- and video buttons are never green
+	-- rewarded buttons: the plain Continue is the primary button, above and bigger than the video one,
+	-- and video buttons are never green (calm palette, plain alternative always available)
 	local cont_y = top - y_cont
 	-- a decor item is affordable: offer it right here, the decor popup returns to this one
 	if progress.can_decorate() then
@@ -219,7 +219,7 @@ builders.win = function(app, data)
 	local cont = button(panel, 50, cont_y, 330, 100, ui.ORANGE, i18n.get("CONTINUE"), "icon_play", function() app.next_level() end)
 	ui.pulse(cont, 1.05, 0.6)
 	if offer_x2 then
-		poki.measure("rewarded", "double-coins", "visible")
+		playgama.measure("rewarded", "double-coins", "visible")
 		button(panel, 50, top - y_x2, 330, 84, ui.PURPLE, "x2", "icon_ad", function() app.double_coins() end)
 	end
 	return root
@@ -282,7 +282,7 @@ builders.jam = function(app)
 	local s = app.session
 	local cost = app.continue_cost()
 	local coins_ok = session.can_second_chance(s, true) and progress.data.coins >= cost
-	local ad_ok = session.can_second_chance(s)
+	local ad_ok = session.can_second_chance(s) and playgama.rewarded_available()
 	-- rows top-down: a plain way on first (coins, else retry), the video chance under it
 	local y_main = 350
 	local y_ad = y_main + 112
@@ -303,7 +303,7 @@ builders.jam = function(app)
 	end
 	ui.pulse(main, 1.05, 0.6)
 	if ad_ok then
-		poki.measure("rewarded", "second-chance", "visible")
+		playgama.measure("rewarded", "second-chance", "visible")
 		button(panel, 0, top - y_ad, 420, 96, ui.PURPLE, i18n.get("CHANCE"), "icon_ad", function() app.second_chance() end)
 	end
 	if coins_ok then
@@ -325,6 +325,86 @@ builders.settings = function(app)
 	end)
 	local lt = ui.text(panel, i18n.get("LANGUAGE"), 0, -140, 28, ui.INK, ui.CREAM)
 	ui.fit(lt, 300, 28)
+	return root
+end
+
+builders.leaderboard = function(app, data)
+	data = data or {}
+	local w, h = 560, 820
+	local root, panel = frame(app, w, h, i18n.get("LEADERBOARD"))
+	close_button(app, panel, w, h)
+	local top = h / 2
+
+	local sub = ui.slice(panel, "panel", 0, top - 128, 320, 42, H("#47362c", 0.85), 20)
+	local st = ui.text(sub, i18n.get("LEADERBOARD_LEVELS"), 0, 1, 24, ui.GOLD)
+	ui.fit(st, 300, 24)
+
+	if not data.started then
+		data.started = true
+		data.loading = true
+		data.error = false
+		data.entries = nil
+		data.building = true
+		playgama.fetch_leaderboard(function(entries)
+			data.loading = false
+			data.entries = entries
+			data.error = entries == nil
+			if app.popup and app.popup.kind == "leaderboard" and app.popup.data == data and not data.building then
+				app.refresh_popup()
+			end
+		end)
+	elseif data.loading == nil then
+		data.loading = false
+	end
+	data.building = true
+
+	if data.loading or data.authorizing then
+		local t = ui.text(panel, i18n.get("LEADERBOARD_LOADING"), 0, 15, 30, ui.WHITE)
+		ui.fit(t, w - 100, 30)
+	elseif data.error then
+		local t = ui.text(panel, i18n.get("LEADERBOARD_ERROR"), 0, 15, 28, ui.WHITE)
+		ui.fit(t, w - 100, 28)
+	else
+		local entries = data.entries or {}
+		if #entries == 0 then
+			local t = ui.text(panel, i18n.get("LEADERBOARD_EMPTY"), 0, 15, 30, ui.WHITE)
+			ui.fit(t, w - 100, 30)
+		else
+			local my_id = playgama.player_id()
+			local list_top = top - 180
+			for i = 1, math.min(#entries, 12) do
+				local e = entries[i]
+				local y = list_top - (i - 1) * 44
+				local mine = my_id ~= nil and e.id == my_id
+				local row = ui.slice(panel, "panel", 0, y, 490, 38,
+					mine and H("#2f8f8a", 0.95) or H("#47362c", 0.82), 18)
+				local rank = tonumber(e.rank) or i
+				local rt = ui.text(row, tostring(rank), -212, 1, 22, rank <= 3 and ui.GOLD or ui.WHITE)
+				ui.fit(rt, 54, 22)
+				local name = e.name
+				if type(name) ~= "string" or name == "" then name = i18n.get("LEADERBOARD_GUEST") end
+				local nt = ui.text(row, name, -16, 1, 22, ui.WHITE)
+				ui.fit(nt, 320, 22)
+				local sc = ui.text(row, tostring(tonumber(e.score) or 0), 212, 1, 24, ui.GOLD)
+				ui.fit(sc, 70, 24)
+			end
+		end
+	end
+
+	if not (data.loading or data.authorizing or data.error) then
+		if not playgama.is_authorized() and playgama.authorization_supported() then
+			local b = button(panel, 0, -h / 2 + 70, 390, 92, ui.BLUE, i18n.get("LEADERBOARD_SIGN_IN"), nil, function()
+				app.leaderboard_sign_in(data)
+			end)
+			ui.pulse(b, 1.04, 0.7)
+		else
+			local you = ui.slice(panel, "panel", 0, -h / 2 + 72, 360, 52, H("#47362c", 0.88), 22)
+			local yt = ui.text(you, i18n.get("LEADERBOARD_YOUR_SCORE", { n = progress.completed_levels() }), 0, 1, 26, ui.GOLD)
+			ui.fit(yt, 330, 26)
+		end
+	end
+
+	data.building = false
 	return root
 end
 

@@ -153,16 +153,75 @@ scope.GameAnalytics=GameAnalytics;
 			window.globalThis = window;
 		}
 	</script>
+	<script type="text/javascript" src="cpp_helper.js"></script>
 	<script id='engine-loader' type='text/javascript' src="dmloader.js"></script>
 	<script id='engine-setup' type='text/javascript'>
+		// From here you can configure game startup parameters via the CUSTOM_PARAMETERS object,
+		// override ProgressView to create your own loader. See dmloader.js for more details.
 	</script>
-	<script id='engine-start' type='text/javascript'>
-		var runningFromFileWarning = document.getElementById("running-from-file-warning");
-		if (window.location.href.startsWith("file://")) {
-			runningFromFileWarning.style.display = "block";
-		} else {
-			EngineLoader.load("canvas", "{{exe-name}}");
-			runningFromFileWarning.parentNode.removeChild(runningFromFileWarning);
+	<script id='engine-start' type='text/javascript' merge="keep">
+		let bridgeScript = null
+		let bridgeTimeout = null
+		let bridgeLoaded = false
+
+		function addLocalBridge() {
+			if (bridgeLoaded) return
+			bridgeLoaded = true
+			clearTimeout(bridgeTimeout)
+
+			if (bridgeScript && bridgeScript.parentNode) {
+				bridgeScript.onload = null
+				bridgeScript.onerror = null
+				bridgeScript.parentNode.removeChild(bridgeScript)
+			}
+
+			window.bridge = null
+			window.playgamaBridge = null
+
+			const scriptElement = document.createElement('script')
+			scriptElement.src = './playgama-bridge.js'
+			scriptElement.onload = function() {
+				initializeBridge()
+			}
+			document.body.appendChild(scriptElement)
+		}
+
+		bridgeScript = document.createElement('script')
+		bridgeScript.src = 'https://bridge.playgama.com/v2/stable/playgama-bridge.js'
+		bridgeScript.onload = initializeBridge
+		bridgeScript.onerror = addLocalBridge
+
+		bridgeTimeout = setTimeout(() => {
+			console.warn('CDN bridge failed to load within 2 seconds, loading local bridge')
+			addLocalBridge()
+		}, 2000)
+
+		document.head.appendChild(bridgeScript)
+
+		function initializeBridge() {
+			clearTimeout(bridgeTimeout)
+			bridge.engine = 'defold'
+			bridge.gameVersion = '{{project.version}}'
+			bridge.initialize()
+				.then(() => {
+					if (ProgressUpdater) {
+						bridge.setGameLoadingProgress(0)
+						ProgressUpdater.addListener((progress) => {
+							bridge.setGameLoadingProgress(progress);
+						});
+					}
+
+					var runningFromFileWarning = document.getElementById("running-from-file-warning");
+					if (window.location.href.startsWith("file://")) {
+						runningFromFileWarning.style.display = "block";
+					} else {
+						EngineLoader.load("canvas", "{{exe-name}}");
+						runningFromFileWarning.parentNode.removeChild(runningFromFileWarning);
+					}
+				})
+				.catch(error => {
+					console.log(error);
+				});
 		}
 	</script>
 </body>
